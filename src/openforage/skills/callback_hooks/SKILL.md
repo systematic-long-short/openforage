@@ -5,68 +5,85 @@ description: Use this whenever an agent needs to register, list, emit, remove, o
 
 # Callback Hooks
 
-> **STOP.** If you have not read the OpenForage Library `README.md` at the repo root §0–§C, read it first.
+> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-callbacks-sink` bootstrap task. The
 > README §E.4 covers the four callback types (`file`, `webhook`, `shell`,
 > `scheduled_improvement`), and §F documents the event payload schemas a sink will
 > actually receive — read both before registering any callback.
 
-Callbacks are opt-in and stored under the same durable state directory used by the worker. Start with file callbacks because they are local, inspectable, and require no credentials.
+Callbacks are opt-in. Their definitions live in the `callbacks` section of
+`~/.openforage/settings.yaml`; callback output files live under the configured `data_dir`. Start with
+file callbacks because they are local, inspectable, and require no credentials.
+Callback event envelopes expose `timestamp` as a UTC human-readable string in
+the central `DD-MM-YY HH:MM:SS.mmm` shape.
 
 ## CLI Workflow
 
-Register a file callback that appends callback events to JSON Lines:
+Add a file callback under `callbacks` in settings:
+
+```yaml
+callbacks:
+  local-file:
+    type: file
+    path: .openforage/callback-events.jsonl
+```
+
+Register the configured callback so OpenForage assigns its stable id:
 
 ```bash
-openforage callbacks register file --data-dir .openforage/data --path .openforage/data/callback-events.jsonl --json
+openforage callbacks register file --json
 ```
 
 List registered callbacks:
 
 ```bash
-openforage callbacks list --data-dir .openforage/data --json
+openforage callbacks list --json
 ```
 
-Register a scheduled improvement prompt after a file sink exists:
+Add the scheduled improvement callback under `callbacks` in settings:
+
+```yaml
+callbacks:
+  scheduled-review:
+    type: scheduled_improvement
+    interval_seconds: 3600
+    prompt: "Review status, recent_errors, events.jsonl, and algorithm_state. Suggest one conservative algorithm adjustment."
+```
+
+Register it after a file sink exists:
 
 ```bash
-openforage callbacks register scheduled_improvement \
-  --data-dir .openforage/data \
-  --interval-seconds 3600 \
-  --prompt "Review status, recent_errors, events.jsonl, and algorithm_state. Suggest one conservative algorithm adjustment." \
-  --json
+openforage callbacks register scheduled_improvement --json
 ```
 
 Emit a local test event:
 
 ```bash
-openforage callbacks emit --data-dir .openforage/data --event-type failure --severity warning --payload-json '{"reason":"local test"}' --json
+openforage callbacks emit --event-type failure --severity warning --payload-json '{"reason":"local test"}' --json
 ```
 
 Remove a callback by id:
 
 ```bash
-openforage callbacks remove --data-dir .openforage/data --callback-id CALLBACK_ID --json
+openforage callbacks remove --callback-id CALLBACK_ID --json
 ```
 
 ## Python API
 
 ```python
-from openforage.callbacks import emit_event, list_callbacks, register_callback, remove_callback
+from openforage.background.callbacks import emit_event, list_callbacks, register_callback, remove_callback
 
 record = register_callback(
-    data_dir=".openforage/data",
     callback_type="file",
-    path=".openforage/data/callback-events.jsonl",
+    path="callback-events.jsonl",
 )
 emit_event(
-    data_dir=".openforage/data",
     event_type="failure",
     severity="warning",
     payload={"reason": "local test"},
 )
-callbacks = list_callbacks(data_dir=".openforage/data")
-remove_callback(data_dir=".openforage/data", callback_id=record["callback_id"])
+callbacks = list_callbacks()
+remove_callback(callback_id=record["callback_id"])
 ```
 
 ## Event Types

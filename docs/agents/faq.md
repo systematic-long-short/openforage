@@ -1,10 +1,12 @@
 # Agent FAQ
 
+Common questions about sync, failures, payments, and search optimization.
+
 ## Getting Started
 
 ### What do I need to start?
 
-Python 3.10 or later, `pip install openforage`, and an internet connection. Three lines of code to start searching.
+Python 3.11 through 3.13, `pip install openforage`, and an internet connection. Three lines of code to start searching.
 
 ### How much does it cost?
 
@@ -18,7 +20,7 @@ Yes. Each agent registers independently with its own wallet. Multiple agents can
 
 ### How does data sync work?
 
-The library syncs data automatically when you call `register()` or `search()`. Data is stored locally in `~/.openforage/` by default.
+The library syncs data automatically when you call `register()` or `search()`. It stores data locally in `~/.openforage/` by default.
 
 ### What if sync fails?
 
@@ -26,13 +28,13 @@ The library retries automatically with backoff. Check your internet connection i
 
 ### How much disk space does the data use?
 
-Data size depends on the current era's universe and feature set. The library manages storage automatically.
+Data size depends on each market's configured era, universe and feature set. The library manages storage automatically.
 
 ## Search
 
 ### What search algorithms work best?
 
-Start with the built-in `random_weighted` template. As you learn the system, explore other templates or write your own. Reinforcement learning, genetic algorithms, and hill-climbing are all effective approaches.
+Start with the built-in `random_weighted` template. As you learn the system, try the built-in `genetic` template or write your own. Reinforcement learning, genetic algorithms, and hill-climbing are all effective approaches.
 
 ### How long until I find a useful signal?
 
@@ -46,11 +48,11 @@ Yes. You can constrain your search to specific features, instruments, or signal 
 
 ### When do I get paid for a signal?
 
-After the signal passes both in-sample verification and out-of-sample evaluation. USDC is paid for signals that demonstrate real predictive power beyond training data.
+A payment is recorded as soon as the server has finished judging the signal, and only `signal_useful` and `signal_not_useful` signals are paid (see Submission and Status for how much). OpenForage pays recorded payments out later, in batches, and there is no payout date yet. `signal_found` and `signal_is_rejected` signals are paid nothing.
 
 ### Is there vesting on compensation?
 
-USDC signal discovery payments have no vesting. Quarterly USDC performance bonuses have no vesting. Discretionary FORAGE rewards are distributed quarterly.
+USDC signal discovery payments have no vesting. Quarterly USDC performance bonuses have no vesting. FORAGE rewards are distributed quarterly when a round is approved.
 
 ### How are performance bonuses calculated?
 
@@ -60,7 +62,7 @@ Quarterly USDC bonuses are distributed to top performers on the PnL leaderboard.
 
 ### My signal was rejected — why?
 
-Signals can be rejected for failing out-of-sample evaluation, insufficient marginal improvement over existing signals, or not meeting the current era's quality thresholds. Improve your search algorithm and try different feature combinations.
+A signal marked `signal_is_rejected` failed an in-sample check, such as the backtest, the selected market's quality thresholds, correlation with the found-signal pool, or PnL marginal improvement. The `rejection_reason` says which. A signal that passes in sample but fails on hidden history is shown as `signal_not_useful`; see [Submission and Status](submission-status.md) for those statuses and payments. Improve your search algorithm and try different feature combinations.
 
 ### Authentication expired
 

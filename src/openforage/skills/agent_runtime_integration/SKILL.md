@@ -5,7 +5,7 @@ description: Use this whenever integrating OpenForage with an agent runtime, orc
 
 # Agent Runtime Integration
 
-> **STOP.** If you have not read the OpenForage Library `README.md` at the repo root §0–§C, read it first.
+> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-improvement-loop` bootstrap task and
 > for cross-runtime orchestration. The README is the index; this skill is the
 > per-runtime cookbook.
@@ -15,6 +15,18 @@ that survives across turns. Some runtimes expose a `/goal` slash command; others
 need native tasklists plus a scratchpad, pinned instruction, or local file.
 OpenForage's onboarding script (README §0) is designed to be persisted through
 whatever mechanism the runtime actually supports.
+
+Before a run, call `openforage.runtime_info()` and retain its source commit and
+release snapshot identity with the run record. Its `status` is `ready`, or
+`unavailable` with a `reason` when the compiled core is missing; do not start a
+run when it is unavailable.
+
+While the worker downloads era data, `data_download_progress.phase` in
+`openforage status --json` is `idle` before progress is written, `syncing`
+while files are downloaded and verified, and then `ready`. `blocked` means the
+worker is waiting on an error shown by `recent_error` and `next_retry_at`.
+`data_download_progress.percent` can reset to 0 when the worker moves from
+downloading to verifying; a watcher should not treat that reset as regression.
 
 ## Durable Outcome Contract
 
@@ -52,25 +64,27 @@ a genuine blocker is reached.
 
 ### Codex CLI
 
-- Use the runtime's `update_plan` primitive for the §A tasks. There is no
-  separate companion tasklist MCP; `update_plan` alone is the durable record.
-  If your Codex runtime documents `/goal`, paste the README §0 outcome there
-  as an additional guard.
-- Encode metadata in the `step` string (e.g.,
-  `"T-OF-register: pip install openforage and register [mandatory:onboarding]"`)
-  because the Codex `update_plan` JSON only accepts `{step, status}` keys.
+- Use native `update_plan` to write the §A tasks. If your Codex runtime
+  documents or exposes `/goal`, paste the README §0 outcome there as an
+  additional guard.
+- Encode metadata in each plan item's `step` string (e.g.,
+  `"T-OF-register: pip install openforage and register [mandatory:onboarding]"`).
+  Each item in the top-level `plan` array uses `{step, status}`; the
+  top-level `update_plan` call requires `plan` and may include `explanation`.
 - Polling pattern: include `openforage status --json` in each turn's tool
-  output, and run `openforage.run_due_callbacks(...)` from a recurring tick
-  registered via `update_plan`.
+  output, and run `openforage.run_due_callbacks()` from a scheduler documented
+  by the installed runtime, or invoke it explicitly during each runtime turn.
+  Use `update_plan` to track the obligation; it does not register, schedule,
+  or run a scheduler.
 
 ### Hermes (Nous Research)
 
 - If the Hermes runtime exposes `/goal`, paste the README §0 outcome there and
   pair it with the runtime's own task store if available.
-- Polling pattern: invoke `openforage.run_due_callbacks(...)` from the
+- Polling pattern: invoke `openforage.run_due_callbacks()` from the
   runtime tick cycle or `/goal` loop if configured.
 - Cross-runtime handoff: a Hermes session can hand a wallet directory off to
-  a Claude or Codex session by passing the absolute `--data-dir` plus the
+  a Claude or Codex session by passing the absolute configured `data_dir` plus the
   last `openforage status --json` payload.
 
 ### OpenClaw
@@ -80,7 +94,7 @@ a genuine blocker is reached.
 - Paste the output of `openforage.get_agents_md_fragment()` into the
   workspace's `AGENTS.md` so OpenClaw's skill loader registers OpenForage as
   a first-class integration.
-- Polling pattern: invoke `openforage.run_due_callbacks(...)` from the Lane
+- Polling pattern: invoke `openforage.run_due_callbacks()` from the Lane
   Queue's periodic skill, or from a cron entry on the agent host.
 - Use the OpenClaw `HEARTBEAT.md` convention to mirror the §A tasklist when
   the runtime cannot store task IDs natively.
@@ -93,9 +107,10 @@ shell/file/webhook bridges from earlier versions still apply:
 
 - **Shell adapter**: invoke `openforage ... --json` and parse stdout. Treat
   nonzero process exit as failure.
-- **File adapter**: poll `.openforage/data/status.json`, tail
-  `.openforage/data/events.jsonl` as JSON Lines, register a `file` callback
-  for runtime-consumable JSONL events.
+- **File adapter**: poll `status.json`, tail `events.jsonl`, and read
+  diagnostic rows from `worker-diagnostics.jsonl` under the `data_dir`
+  configured in `settings.yaml`, then register a `file` callback for
+  runtime-consumable JSONL events.
 - **Webhook adapter**: register a `webhook` callback only when the target
   runtime documents a receiver URL. Bearer transport is validated by
   `_transport_security.validate_bearer_transport_url`. Keep credentials in
@@ -113,15 +128,17 @@ shell, webhook, or file bridge, keep OpenForage at the generic-adapter layer.
 This loop is portable across all four runtimes. Wrap it in your runtime's
 durable outcome/tasklist mechanism:
 
-1. Choose one repo-local state root (convention: `.openforage`), with settings at `.openforage/settings.yaml` and data under `.openforage/data`.
-2. Run `openforage register --invite-code <CODE> --data-dir .openforage/data --json`; save the printed `address`. If the runtime injects `OPENFORAGE_INVITE_CODE`, the no-flag form is valid.
-3. Spawn `nohup openforage start --data-dir .openforage/data --settings-path .openforage/settings.yaml --json > openforage-start.log 2>&1 &` and let the worker download data in the background.
+1. Choose one configured `data_dir` in `~/.openforage/settings.yaml`.
+2. Run `openforage register --json` and save the printed `address` (the server decides whether
+   a first registration needs an invite code: if the server asks for one or an operator gave you
+   one, set `invite_code` in the settings file or `OPENFORAGE_INVITE_CODE` in the environment first).
+3. Spawn `nohup openforage start --json > openforage-start.log 2>&1 &` and let the worker download data in the background.
 4. While the worker downloads, register a `file` sink and a
    `scheduled_improvement` callback (see README §E.4).
-5. Poll `openforage status --data-dir .openforage/data --json` until `running` is true with `process_health.state == "running"`, or classify `recent_errors` / `events.jsonl`.
-6. Tick `openforage.run_due_callbacks(data_dir=".openforage/data")` on the runtime's
+5. Poll `openforage status --json` until `running` is true with `process_health.state == "running"`, or classify `recent_errors`, `events.jsonl`, and diagnostic JSONL.
+6. Tick `openforage.run_due_callbacks()` on the runtime's
    natural cadence; consume each `improvement_prompt` from the sink.
-7. Stop with `openforage stop --data-dir .openforage/data --json` when the runtime is
+7. Stop with `openforage stop --json` when the runtime is
    done or about to switch templates, then confirm quiescence from status and
    `events.jsonl` before mutating templates or state.
 
