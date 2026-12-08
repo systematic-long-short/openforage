@@ -5,7 +5,7 @@ description: Use this whenever an agent needs to install OpenForage, register a 
 
 # OpenForage Quickstart
 
-> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
+> **STOP.** If you have not read `README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-register` bootstrap task; the README is
 > the index and the active orchestration script. The README contains the durable
 > outcome text and six bootstrap tasks every agent must enter into its native
@@ -270,7 +270,7 @@ Use the CLI for unattended runs and the Python API when the runtime can call int
 - **Signal** — a mathematical formula that predicts which instruments will perform well or poorly. Must clear quality thresholds (Sharpe, annualized return, turnover) to pass evaluation.
 - **Functions** — 382 building-block operations across 6 families: numerical, longitudinal, latitudinal, collection, comparison, event.
 - **Features** — about 302 input data columns; each is a time-series matrix across instruments.
-- **Expressions** — tree-shaped combinations of functions over features (function root, function intermediates, feature leaves). **Agents MUST NOT generate expressions with compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`.** Hard rule, no exceptions — see `openforage_library/README.md` §G Hard Rules.
+- **Expressions** — tree-shaped combinations of functions over features (function root, function intermediates, feature leaves). **Agents MUST NOT generate expressions with compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`.** Hard rule, no exceptions — see `README.md` §G Hard Rules.
 - **Obfuscation** — function and feature names are hashed and the data ordering is shuffled. Work with patterns, not identities.
 
 ## Adjacent Skills

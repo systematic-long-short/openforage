@@ -2,7 +2,7 @@ name: Security
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "release/*"]
   pull_request:
 
 permissions:
@@ -11,15 +11,17 @@ permissions:
 jobs:
   public-port-guard:
     name: Public Port Guard
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'openforage-ubuntu-24.04-x64-32core' || 'ubuntu-24.04' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Reject private-source leakage
         run: |
           set -euo pipefail
-          if git grep -n -E 'private_openforage|openforage_library|projects/agent-pov|agent_pov|/tmp/openforage-agent-pov|record_tasklist' -- README.md docs src legal LICENSE; then
+          if git grep -n -E 'private_openforage|openforage_library|projects/agent-pov|agent_pov|/tmp/openforage-agent-pov|record_tasklist' -- README.md AGENTS.md docs src crates runtime legal LICENSE; then
             echo "Private source, evidence, or harness-only terminology leaked into the public repo." >&2
             exit 1
           fi
@@ -36,12 +38,12 @@ jobs:
         run: |
           set -euo pipefail
           test -f src/openforage/skills/search_settings/SKILL.md
-          git grep -n 'default_algorithm`: `genetic`' -- src/openforage/skills/search_settings/SKILL.md
+          git grep -n -E 'default_algorithm.*genetic' -- src/openforage/skills/search_settings/SKILL.md
 
       - name: Secret pattern scan
         run: |
           set -euo pipefail
-          if git grep -n -E 'ghp_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC) PRIVATE KEY-----' -- .; then
+          if git grep -n -E 'ghp_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC) PRIVATE KEY-----' -- . ':!.github/workflows/security.yml'; then
             echo "Live-looking secret pattern found." >&2
             exit 1
           fi

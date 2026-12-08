@@ -5,7 +5,7 @@ description: Use this whenever integrating OpenForage with an agent runtime, orc
 
 # Agent Runtime Integration
 
-> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
+> **STOP.** If you have not read `README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-improvement-loop` bootstrap task and
 > for cross-runtime orchestration. The README is the index; this skill is the
 > per-runtime cookbook.

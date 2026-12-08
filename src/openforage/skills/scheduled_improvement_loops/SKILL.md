@@ -5,7 +5,7 @@ description: Use this whenever an agent wants OpenForage to periodically emit al
 
 # Scheduled Improvement Loops
 
-> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
+> **STOP.** If you have not read `README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-schedule` bootstrap task. The README
 > §E.4e shows the recommended cadence for `run_due_callbacks()` per runtime
 > (Claude CLI `ScheduleWakeup` / `CronCreate`, Codex CLI `update_plan` tick, Hermes
@@ -90,7 +90,7 @@ by `interval_seconds` and the owning runtime's call cadence.
 - Avoid promises about earnings or signal discovery.
 - Use one state directory for the worker, callback registry, and output events.
 - Let the external runtime decide whether and how to act on the prompt.
-- Never suggest, recommend, or explore signal compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`. The depth cap comes from that pair — see `openforage_library/README.md` §G Hard Rules.
+- Never suggest, recommend, or explore signal compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`. The depth cap comes from that pair — see `README.md` §G Hard Rules.
 
 If no file, webhook, or shell callback is registered, due scheduled prompts have nowhere useful to go.
 

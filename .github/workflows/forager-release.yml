@@ -1,0 +1,366 @@
+name: Forager CLI Clean Room and Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0); leave blank for clean-room check only"
+        required: false
+        default: ""
+  push:
+    branches:
+      - "release/*"
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  source-provider:
+    name: Snapshot Source Archive
+    runs-on: ${{ github.event.repository.private && 'openforage-ubuntu-24.04-x64-32core' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Pack verified source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar --exclude='.git' --exclude='target' --exclude='.ofg' -czf "${RUNNER_TEMP}/forager-source.tgz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forager-source
+          path: ${{ runner.temp }}/forager-source.tgz
+          retention-days: 1
+
+  build-and-verify:
+    name: Build and Clean Room (${{ matrix.label }})
+    needs: source-provider
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+            suffix: ""
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+            suffix: ""
+          - label: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            ext: tar.gz
+            suffix: ""
+          - label: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            ext: tar.gz
+            suffix: ""
+          - label: windows-x86_64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            ext: zip
+            suffix: ".exe"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forager-source
+          path: ${{ runner.temp }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c "import os, tarfile; tarfile.open(os.path.join(os.environ['RUNNER_TEMP'], 'forager-source.tgz'), 'r:gz').extractall('.', filter='fully_trusted')"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy
+      - name: Install Python runtime and latest openforage from PyPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install openforage
+          python -m pip install --no-deps -e ./runtime
+      - name: Lint workspace
+        shell: bash
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run Rust tests
+        shell: bash
+        run: cargo test --workspace
+      - name: Build release binaries
+        shell: bash
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Verify all 3 binaries, commands.json, 80/80 tools, and supervisor IPC
+        shell: bash
+        env:
+          FORAGER_PYTHON: python
+          PYTHONPATH: runtime
+        run: |
+          set -euo pipefail
+          REL="target/${{ matrix.target }}/release"
+          SFX="${{ matrix.suffix }}"
+          for name in forager forager-daemon forager-supervisor; do
+            test -f "${REL}/${name}${SFX}"
+          done
+          BIN="${REL}/forager${SFX}"
+          "$BIN" --version
+          "$BIN" commands-json --out commands.json
+          FORAGER_NO_TOOLS_CACHE=1 "$BIN" tools list --json > tools.json
+          python -c "import json; t=json.load(open('tools.json')); assert isinstance(t, list) or 'tools' in t, f'unexpected tools payload: {t}'; items = t['tools'] if isinstance(t, dict) else t; assert len(items) == 80, f'expected 80 tools, got {len(items)}'; print(f'verified {len(items)}/80 tools')"
+          "$BIN" agents --json > agents.json
+          "$BIN" library status --json > library-status.json
+          cat library-status.json
+          python -c "import json; s=json.load(open('library-status.json')); assert s.get('installed'), f'missing installed version: {s}'; assert s.get('latest_pypi'), f'missing latest_pypi: {s}'; print('verified live PyPI library interop:', s['installed'], 'latest:', s['latest_pypi'])"
+      - name: Package deterministic release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          REL="target/${{ matrix.target }}/release"
+          SFX="${{ matrix.suffix }}"
+          rm -rf dist
+          mkdir -p dist/pkg/bin dist/pkg/docs/forager
+          for name in forager forager-daemon forager-supervisor; do
+            cp "${REL}/${name}${SFX}" "dist/pkg/bin/${name}${SFX}"
+          done
+          cp commands.json dist/pkg/commands.json
+          cp tools.json dist/pkg/tools.json
+          cp docs/forager/contacts.md dist/pkg/docs/forager/contacts.md
+          cp AGENTS.md dist/pkg/AGENTS.md
+          if [ -d legal ]; then
+            mkdir -p dist/pkg/legal
+            cp legal/*.md dist/pkg/legal/
+          fi
+          python -c "import pathlib, tomllib; d=tomllib.loads(pathlib.Path('Cargo.toml').read_text()); pathlib.Path('dist/pkg/VERSION').write_text(d['workspace']['package']['version'] + '\n')"
+          python -c "
+          import shutil
+          shutil.copytree(
+              'runtime',
+              'dist/pkg/runtime',
+              ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo', '*.egg-info'),
+          )
+          "
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            python -c "import shutil; shutil.make_archive('dist/forager-${{ matrix.label }}', 'zip', 'dist/pkg')"
+          else
+            tar -C dist/pkg -czf "dist/forager-${{ matrix.label }}.tar.gz" .
+          fi
+      - name: Verify install.ps1 and live Windows supervisor IPC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ServerDir = Join-Path $env:RUNNER_TEMP "win-http"
+          New-Item -ItemType Directory -Force -Path $ServerDir | Out-Null
+          Copy-Item -Force "dist/forager-windows-x86_64.zip" "$ServerDir/forager-windows-x86_64.zip"
+          Copy-Item -Force "commands.json" "$ServerDir/commands.json"
+          $ZipHash = (Get-FileHash -Algorithm SHA256 "$ServerDir/forager-windows-x86_64.zip").Hash.ToLowerInvariant()
+          $CmdHash = (Get-FileHash -Algorithm SHA256 "$ServerDir/commands.json").Hash.ToLowerInvariant()
+          Set-Content -Path "$ServerDir/SHA256SUMS" -Value "$ZipHash  forager-windows-x86_64.zip`n$CmdHash  commands.json" -Encoding Ascii
+
+          $TamperedDir = Join-Path $env:RUNNER_TEMP "win-http-tampered"
+          New-Item -ItemType Directory -Force -Path $TamperedDir | Out-Null
+          Copy-Item -Force "$ServerDir/forager-windows-x86_64.zip" "$TamperedDir/forager-windows-x86_64.zip"
+          $BadHash = if ($ZipHash.StartsWith("f")) { "e" + $ZipHash.Substring(1) } else { "f" + $ZipHash.Substring(1) }
+          Set-Content -Path "$TamperedDir/SHA256SUMS" -Value "$BadHash  forager-windows-x86_64.zip" -Encoding Ascii
+
+          $Srv1 = Start-Process -FilePath "python" -ArgumentList "-m","http.server","18089","--bind","127.0.0.1","--directory",$ServerDir -PassThru -NoNewWindow
+          $Srv2 = Start-Process -FilePath "python" -ArgumentList "-m","http.server","18090","--bind","127.0.0.1","--directory",$TamperedDir -PassThru -NoNewWindow
+          Start-Sleep -Seconds 2
+          $SupProc = $null
+          try {
+            $InstallRoot = Join-Path $env:RUNNER_TEMP "forager-win-install"
+            $env:FORAGER_INSTALL_ROOT = $InstallRoot
+            $env:FORAGER_INSTALL_DIR = Join-Path $InstallRoot "bin"
+            $env:FORAGER_VENV_DIR = Join-Path $InstallRoot "venv"
+            $env:FORAGER_DOWNLOAD_BASE = "http://127.0.0.1:18089"
+            & pwsh -NoProfile -File "docs/forager/install.ps1"
+            if ($LASTEXITCODE -ne 0) { throw "install.ps1 first run failed with exit $LASTEXITCODE" }
+            foreach ($b in @("forager.exe", "forager-daemon.exe", "forager-supervisor.exe", "commands.json", "tools.json")) {
+              if (-not (Test-Path (Join-Path $env:FORAGER_INSTALL_DIR $b))) { throw "missing installed file $b" }
+            }
+            & (Join-Path $env:FORAGER_VENV_DIR "Scripts\python.exe") -c "import openforage, forager_runtime, forager_skills; print('win-venv-ok', openforage.__version__)"
+            if ($LASTEXITCODE -ne 0) { throw "installed Windows venv import probe failed" }
+            $RerunOut = (& pwsh -NoProfile -File "docs/forager/install.ps1" | Out-String)
+            if ($LASTEXITCODE -ne 0 -or ($RerunOut -notmatch "Everything is current\.")) {
+              throw "install.ps1 idempotent re-run failed: $RerunOut"
+            }
+            Write-Host "PASS install.ps1 cold install + idempotent re-run verified on Windows"
+
+            $BadRoot = Join-Path $env:RUNNER_TEMP "forager-win-tampered"
+            $env:FORAGER_INSTALL_ROOT = $BadRoot
+            $env:FORAGER_INSTALL_DIR = Join-Path $BadRoot "bin"
+            $env:FORAGER_VENV_DIR = Join-Path $BadRoot "venv"
+            $env:FORAGER_DOWNLOAD_BASE = "http://127.0.0.1:18090"
+            $TamperedFailed = $false
+            try {
+              & pwsh -NoProfile -File "docs/forager/install.ps1"
+              if ($LASTEXITCODE -ne 0) { $TamperedFailed = $true }
+            } catch {
+              $TamperedFailed = $true
+            }
+            if (-not $TamperedFailed) { throw "tampered SHA256SUMS unexpectedly succeeded in install.ps1" }
+            if (Test-Path (Join-Path $BadRoot "bin\forager.exe")) { throw "partial forager.exe left after tampered SHA256SUMS" }
+            Write-Host "PASS install.ps1 tampered SHA256SUMS refused with 0 partial binaries"
+
+            $SupHome = Join-Path $env:RUNNER_TEMP "forager-win-sup-home"
+            New-Item -ItemType Directory -Force -Path $SupHome | Out-Null
+            $env:FORAGER_HOME = $SupHome
+            $SupExe = Join-Path $InstallRoot "bin\forager-supervisor.exe"
+            $SupProc = Start-Process -FilePath $SupExe -PassThru -NoNewWindow
+            $SockFile = Join-Path $SupHome "sock\supervisor.sock"
+            for ($i = 0; $i -lt 50; $i++) {
+              if (Test-Path $SockFile) { break }
+              Start-Sleep -Milliseconds 100
+            }
+            if (-not (Test-Path $SockFile)) { throw "forager-supervisor.exe did not publish $SockFile" }
+            $IpcTestPy = Join-Path $env:RUNNER_TEMP "test_win_ipc.py"
+            $PyBody = @'
+          import json, os, socket
+          sock_path = os.path.join(os.environ["FORAGER_HOME"], "sock", "supervisor.sock")
+          desc = json.loads(open(sock_path, "r", encoding="utf-8").read())
+          assert desc["transport"] == "tcp" and len(desc["token"]) == 64, desc
+          host, port_s = desc["addr"].rsplit(":", 1)
+          addr = (host, int(port_s))
+          def expect_rejected(label, payload_bytes):
+              with socket.create_connection(addr, timeout=3) as s:
+                  s.settimeout(2)
+                  if payload_bytes is not None:
+                      s.sendall(payload_bytes)
+                      s.sendall(b'{"id":99,"call":"providers.list","args":{}}\n')
+                  else:
+                      s.shutdown(socket.SHUT_WR)
+                  try:
+                      resp = s.recv(4096)
+                  except (ConnectionResetError, TimeoutError, OSError):
+                      resp = b""
+                  assert resp == b"", f"{label} unexpectedly received {resp!r}"
+              print(f"PASS windows-ipc-refusal: {label}")
+          expect_rejected("absent_auth_eof", None)
+          expect_rejected("empty_line", b"\n")
+          expect_rejected("null_token", b'{"auth":null}\n')
+          expect_rejected("wrong_type_token", b'{"auth":12345}\n')
+          expect_rejected("malformed_json", b"{not-json\n")
+          expect_rejected("invalid_utf8", b"\xff\xfe\xfd\n")
+          expect_rejected("oversized_line", (b"a" * 512) + b"\n")
+          expect_rejected("wrong_256bit_token", json.dumps({"auth": "0" * 64}).encode() + b"\n")
+          with socket.create_connection(addr, timeout=5) as s:
+              s.settimeout(5)
+              s.sendall(json.dumps({"auth": desc["token"]}).encode() + b"\n")
+              s.sendall(json.dumps({"id": 1, "call": "providers.list", "args": {}}).encode() + b"\n")
+              r1 = json.loads(s.makefile("r", encoding="utf-8").readline())
+              assert r1.get("ok") is True, f"providers.list failed: {r1}"
+              print("PASS windows-ipc-valid-token providers.list:", r1)
+          with socket.create_connection(addr, timeout=5) as s:
+              s.settimeout(5)
+              s.sendall(json.dumps({"auth": desc["token"]}).encode() + b"\n")
+              s.sendall(json.dumps({"id": 2, "call": "budget.read", "args": {}}).encode() + b"\n")
+              r2 = json.loads(s.makefile("r", encoding="utf-8").readline())
+              assert r2.get("ok") is True, f"budget.read failed: {r2}"
+              print("PASS windows-ipc-valid-token budget.read:", r2)
+          '@
+            Set-Content -Path $IpcTestPy -Value $PyBody -Encoding Utf8
+            python $IpcTestPy
+            if ($LASTEXITCODE -ne 0) { throw "live Windows supervisor IPC test failed" }
+            & (Join-Path $InstallRoot "bin\forager.exe") shutdown
+            Start-Sleep -Seconds 2
+            if (-not $SupProc.HasExited) { throw "forager-supervisor.exe did not exit on forager shutdown" }
+            Write-Host "PASS live forager-supervisor.exe IPC auth boundary + clean shutdown verified on Windows"
+          } finally {
+            if ($SupProc -and -not $SupProc.HasExited) { Stop-Process -Id $SupProc.Id -Force -ErrorAction SilentlyContinue }
+            Stop-Process -Id $Srv1.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $Srv2.Id -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forager-${{ matrix.label }}
+          path: |
+            dist/forager-${{ matrix.label }}.${{ matrix.ext }}
+            commands.json
+
+  checksums-and-attest:
+    name: Assemble SHA256SUMS and Emit SLSA v1.0 Attestations
+    needs: build-and-verify
+    runs-on: ${{ github.event.repository.private && 'openforage-ubuntu-24.04-x64-32core' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Verify all 5 OS archives and build SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for expected in \
+            forager-linux-x86_64.tar.gz \
+            forager-linux-arm64.tar.gz \
+            forager-macos-arm64.tar.gz \
+            forager-macos-x86_64.tar.gz \
+            forager-windows-x86_64.zip; do
+            src=$(find artifacts -name "$expected" -type f | head -n 1)
+            test -n "$src"
+            cp "$src" "release-assets/$expected"
+          done
+          cp artifacts/forager-linux-x86_64/commands.json release-assets/commands.json
+          (cd release-assets && sha256sum \
+            forager-linux-x86_64.tar.gz \
+            forager-linux-arm64.tar.gz \
+            forager-macos-arm64.tar.gz \
+            forager-macos-x86_64.tar.gz \
+            forager-windows-x86_64.zip \
+            commands.json > SHA256SUMS)
+          test "$(wc -l < release-assets/SHA256SUMS)" -eq 6
+          cat release-assets/SHA256SUMS
+      - name: Generate SLSA v1.0 provenance attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-assets/forager-*.tar.gz
+            release-assets/forager-*.zip
+            release-assets/commands.json
+            release-assets/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+
+  publish-release:
+    name: Publish Verified GitHub Release
+    needs: checksums-and-attest
+    if: ${{ !github.event.repository.private && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Forager Agent $TAG" \
+              --notes "Cryptographically verified 5-OS release bundling forager, forager-daemon, forager-supervisor, Python runtime, commands.json, SHA256SUMS, and SLSA v1.0 provenance attestations."
+          fi

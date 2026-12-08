@@ -1,0 +1,73 @@
+from forager_skills import campaign_records as records
+from forager_skills import campaign_tools, experiment_tools, experiment_view
+
+NONE_OPENED = "No research campaign has been opened on this machine. The Signals miner opens one with campaign.open, and you can with /campaign new <objective>."
+NOT_READ = "The baseline, the counts and the server results come from the search engine and the library's submission records. This version runs no search engine and reads no submission records, so each shows —."
+NO_TRIAL = "No trial yet: a campaign's trials are its experiments, and experiment.start is not in this version."
+OWNERS = {"signals": "Signals", "mcp": "an outside agent over MCP"}
+DASH = "—"
+
+
+def campaign_view():
+    named = records.ids()
+    if not named:
+        return {"empty": NONE_OPENED}
+    campaign_id = records.open_one() or named[-1]
+    status = campaign_tools.campaign_status(campaign_id)
+    held_by = records.opening(campaign_id)["ownership"]["owner_session_identity"]
+    protocol = records.rows(campaign_id, records.PROTOCOL)
+    trials = [_trial(row) for row in reversed(experiment_tools.records()) if row.get("campaign") == campaign_id]
+    shown = {
+        "id": campaign_id,
+        "state": status["state"],
+        "chain": list(records.ACTIVE),
+        "top": [f"era {status['era']['era_number']}", f"owner {OWNERS.get(held_by, held_by)}", status["objective"]],
+        "baseline": [["kind", DASH], ["completed", f"{DASH} of 100,000"], ["template", DASH]],
+        "protocol": _protocol(protocol[-1]) if protocol else [["preregistered", "not yet"], ["primary metric", DASH], ["seeds", DASH], ["allocation", DASH]],
+        "progress": [["completed", DASH], ["in flight · failed", f"{DASH} · {DASH}"], ["stages", _stages(status["stages"])]],
+        "server": [["sent · accepted · rejected", f"{DASH} · {DASH} · {DASH}"], ["pending · ambiguous", f"{DASH} · {DASH}"], ["received through", DASH]],
+        "not_read": NOT_READ,
+        "trials": trials,
+        "foot": f"{campaign_id} · {status['state']} · {DASH} completed",
+    }
+    return shown if trials else {**shown, "no_trial": NO_TRIAL}
+
+
+def _protocol(row):
+    given = row.get("protocol") if isinstance(row.get("protocol"), dict) else {}
+    seeds = given.get("seeds")
+    when = experiment_view._stamp(row.get("recorded_at")) or DASH
+    return [
+        ["preregistered", f"{when} · {str(row.get('hash') or DASH)[:8]}"],
+        ["primary metric", given.get("primary_metric") or _left(row, "primary_metric")],
+        ["seeds", ", ".join(str(seed) for seed in seeds) if seeds else _left(row, "seeds")],
+        ["allocation", _allocation(given.get("allocations")) or _left(row, "allocations")],
+    ]
+
+
+def _left(row, field):
+    reasons = row.get("unavailable_reasons") if isinstance(row.get("unavailable_reasons"), dict) else {}
+    return f"left out: {reasons[field]}" if field in reasons else DASH
+
+
+def _allocation(allocations):
+    if not isinstance(allocations, dict) or not allocations:
+        return None
+    return " · ".join(f"{arm} {amount:,}" if type(amount) is int else f"{arm} {amount}" for arm, amount in allocations.items())
+
+
+def _stages(stages):
+    done = [name for name in campaign_tools.STAGE_NAMES if stages.get(name)]
+    following = next((name for name in campaign_tools.STAGE_NAMES if not stages.get(name)), None)
+    return f"{len(done)} of 5" + (f" · {following} next" if following else "")
+
+
+def _trial(row):
+    gain, gain_tone = experiment_view._gain(row)
+    decision, decision_tone = experiment_view._state(row)
+    found = experiment_view._interval(row)
+    negative = found is not None and found[2] < 0
+    label = (row.get("label") or DASH) + (" · negative" if negative else "")
+    label_tone = "good" if row.get("label") == "registered" else "warn" if row.get("label") == "exploratory" else None
+    plain = None if decision_tone == "warn" else decision_tone
+    return {"id": row.get("id"), "hypothesis": row.get("hypothesis") or DASH, "gain": gain, "gain_tone": gain_tone, "decision": decision, "decision_tone": plain, "label": label, "label_tone": label_tone}

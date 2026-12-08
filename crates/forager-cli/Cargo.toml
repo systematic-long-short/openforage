@@ -1,0 +1,26 @@
+[package]
+name = "forager-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "forager"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+forager-core.workspace = true
+forager-providers.workspace = true
+forager-types.workspace = true
+forager-tui.workspace = true
+rpassword.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+serde.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

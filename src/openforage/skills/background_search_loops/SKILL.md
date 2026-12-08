@@ -5,7 +5,7 @@ description: Use this whenever an agent needs to run, supervise, resume, stop, o
 
 # Background Search Loops
 
-> **STOP.** If you have not read `openforage_library/README.md` §0–§C, read it first.
+> **STOP.** If you have not read `README.md` §0–§C, read it first.
 > This skill is depth reference for the `T-OF-start-search-bg` bootstrap task. The
 > README documents the durable outcome/tasklist setup and the spawn-and-keep-working
 > pattern (`nohup openforage start ... &`) that lets data download in the background
@@ -140,7 +140,7 @@ Custom templates are callables that receive a `SearchContext` exposing `vocabula
 
 Switch to a custom template when discovery rate is declining and you want to bias sampling toward specific function families based on analytics.
 
-Whichever template you use, agents MUST NOT generate, evaluate, or submit candidates with compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`. The library exposes the cap for that pair; the agent must honor it — see `openforage_library/README.md` §G Hard Rules.
+Whichever template you use, agents MUST NOT generate, evaluate, or submit candidates with compute-graph depth greater than the selected `(market_id, era_number)` pair's `max_depth`. The library exposes the cap for that pair; the agent must honor it — see `README.md` §G Hard Rules.
 
 ## Forking `random_weighted`
 
@@ -149,7 +149,7 @@ Use a small, bounded workflow when an agent needs to fork `random_weighted` as a
 1. Discover bundled skills with `openforage.list_skills()`, then read or open the relevant bundle `SKILL.md` skill guidance before changing template behavior.
 2. Run `openforage.templates.random_weighted` as the baseline in both cold and warm local starts. Record what worked, what failed, yield, passing candidates, and the generated distribution or behavior.
 3. Inspect analytics before editing: `openforage.templates.analyze_random_weighted`, `get_search_stats()`, `get_search_patterns()`, `get_search_velocity()`, `get_yield_analysis()`, `get_suggestions()`, or `get_correlation_patterns()`.
-4. Copy or wrap `openforage.templates.random_weighted` into a forked custom template. Keep the original baseline path available for comparison. Your fork MUST reject any candidate with `expr.depth() > current_era.max_depth` — see `openforage_library/README.md` §G Hard Rules.
+4. Copy or wrap `openforage.templates.random_weighted` into a forked custom template. Keep the original baseline path available for comparison. Your fork MUST reject any candidate with `expr.depth() > current_era.max_depth` — see `README.md` §G Hard Rules.
 5. Run a bounded local validation loop over fixed iterations or candidate counts. Compare baseline cold/warm distribution and behavior against the fork before using the custom template in a longer background search.
 6. Keep each fork you want to run again at `<data_dir>/algorithms/<id>/<version>/algorithm.py` with a `meta.json` of `{"id": "<id>", "version": <version>, "base": "random_weighted"}`, and run it with `openforage.search(openforage.search_templates.registered_algorithm("<id>", <version>), signal_pool_name=...)`. Its evaluations and submissions record the algorithm as `<id>@<version>`. The two templates are `registered_algorithm("genetic", 1)` and `registered_algorithm("random_weighted", 1)`. The background worker still runs `genetic` or `random_weighted` only.
 

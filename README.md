@@ -6097,7 +6097,8 @@ its admin range.
 ```python
 import openforage
 
-handle = openforage.search(openforage.templates.random_weighted, n_jobs=1)
+template = openforage.templates.random_weighted
+handle = openforage.search(template, n_jobs=1)
 ```
 
 **2. Genetic search (`genetic`, the default for `openforage.search()`

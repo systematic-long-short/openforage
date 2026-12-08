@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forager-runtime"
+version = "1.0.0"
+description = "The Forager Agent's Python runtime and its OpenForage tools"
+requires-python = ">=3.11"
+dependencies = ["openforage>=0.2.43"]
+
+[tool.setuptools]
+packages = ["forager_runtime", "forager_skills", "forager_skills.starter"]
+
+[tool.setuptools.package-data]
+forager_runtime = ["prompts/*.md"]
+forager_skills = ["starter/*.json"]
