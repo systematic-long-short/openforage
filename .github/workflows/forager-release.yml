@@ -292,7 +292,7 @@ jobs:
   checksums-and-attest:
     name: Assemble SHA256SUMS and Emit SLSA v1.0 Attestations
     needs: build-and-verify
-    runs-on: ${{ github.event.repository.private && 'openforage-ubuntu-24.04-x64-32core' || 'ubuntu-24.04' }}
+    runs-on: openforage-ubuntu-24.04-x64-32core
     permissions:
       contents: read
       id-token: write
@@ -343,7 +343,7 @@ jobs:
     name: Publish Verified GitHub Release
     needs: checksums-and-attest
     if: ${{ !github.event.repository.private && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-24.04
+    runs-on: openforage-ubuntu-24.04-x64-32core
     permissions:
       contents: write
     steps:
