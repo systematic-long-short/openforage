@@ -355,12 +355,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --repo "$REPO" --clobber
           else
             gh release create "$TAG" release-assets/* \
+              --repo "$REPO" \
               --title "Forager Agent $TAG" \
               --notes "Cryptographically verified 5-OS release bundling forager, forager-daemon, forager-supervisor, Python runtime, commands.json, SHA256SUMS, and SLSA v1.0 provenance attestations."
           fi
