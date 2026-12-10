@@ -35,13 +35,13 @@
 ### Linux & macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/systematic-long-short/openforage/main/docs/forager/install.sh | sh
+curl -fsSL https://openforage.ai/install | sh
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/systematic-long-short/openforage/main/docs/forager/install.ps1 | iex
+irm https://openforage.ai/install.ps1 | iex
 ```
 
 Each installer downloads the canonical release archive for your OS/architecture, verifies `SHA256SUMS`, stages atomically into `~/.forager/current`, builds an isolated `~/.forager/venv` with the latest `openforage` wheel from PyPI, and wires `forager`, `forager-daemon`, and `forager-supervisor` onto your `PATH`.

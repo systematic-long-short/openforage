@@ -1,11 +1,8 @@
-# OPENFORAGE.AI
+# PRIVACY POLICY
 
-## PRIVACY POLICY
+## [PRIVACY POLICY](#privacy-policy)
 
-**Effective Date:** 2026-05-19
-**Last Updated:** 2026-05-19
-
-OpenForage Company, S.A., a sociedad anónima organized under Law 32 of 1927 of the Republic of Panama with its registered address at Panama City, Republic of Panama, its affiliates, and subsidiaries (hereinafter referred to as the “**Company**,” “**we**,” “**us**,” or “**our**”), is committed to safeguarding the privacy and personal data of each user (hereinafter referred to as “**user**,” “**you**,” or “**your**”) of the OpenForage Ecosystem and visitors to the OpenForage Website (collectively, the “**Ecosystem**”).
+OpenForage Company, S.A., a *sociedad anónima* organized under Law 32 of 1927 of the Republic of Panama with its registered address at Panama City, Republic of Panama, its affiliates, and subsidiaries (hereinafter referred to as the “**Company**,” “**we**,” “**us**,” or “**our**”), is committed to safeguarding the privacy and personal data of each user (hereinafter referred to as “**user**,” “**you**,” or “**your**”) of the OpenForage Ecosystem and visitors to the OpenForage Website (collectively, the “**Ecosystem**”).
 
 We understand that the trust you place in us when sharing your information is fundamental to the success of our services. In handling your personal data, we want to assure you of our commitment to confidentiality, security, and transparency. This Privacy Policy outlines how we collect, use, disclose, and safeguard your personal data in connection with your use of the Platform.
 
@@ -19,13 +16,13 @@ Accordingly, this Privacy Policy explains the types of personal data we collect,
 
 We recommend that you carefully read this Privacy Policy along with our Terms and Conditions (accessible at /terms) (“**Terms**”) before using the Platform or providing us with any personal data.
 
-## INTERPRETATION
+## [INTERPRETATION](#interpretation)
 
 “OpenForage Ecosystem” shall mean the collective reference to all tools, platforms, websites, and functionalities provided by OpenForage Company, S.A., and other features designed for user engagement with the “RISKUSD”, “atRISKUSD”, or “FORAGE” Tokens.
 
-“OpenForage Site” means the website at https://openforage.ai, associated systems, and subdomains thereof, including the mobile-optimised versions of such website.
+“OpenForage Site” means the website at [https://openforage.ai](https://openforage.ai), associated systems, and subdomains thereof, including the mobile-optimised versions of such website.
 
-“Token” refers to the “RISKUSD”, “atRISKUSD”, or “FORAGE” Tokens, virtual tokens built on Arbitrum (an Ethereum-compatible Layer 2 network) as ERC-20 tokens, designed to serve as utility tokens within the OpenForage Ecosystem.
+“Token” refers to the “RISKUSD”, “atRISKUSD”, or “FORAGE” Tokens, virtual tokens built on Arbitrum One or any other supported Ethereum-compatible blockchain network as ERC-20 tokens, designed to serve as utility tokens within the OpenForage Ecosystem.
 
 “Service” or “Services” shall have the meaning ascribed to it under the Terms and Conditions specific to the OpenForage Ecosystem. For the avoidance of doubt, non-capitalised reference to “service” or “services” shall have the ordinary meaning of service in this Privacy Policy.
 
@@ -37,7 +34,7 @@ Where you are an EU Data Subject, as defined under the General Data Protection R
 
 The headings used in this Privacy Policy are for convenience only and shall not affect the interpretation of these provisions.
 
-## APPLICATION
+## [APPLICATION](#application)
 
 This Privacy Policy applies to users when browsing, visiting, accessing and/or using any part of the Ecosystem, including sale and purchase of the Token.
 
@@ -45,7 +42,7 @@ This Privacy Policy sets out our commitments and explains the rights that you ha
 
 You shall not be permitted to use the Services where you do not confirm your acceptance of this Privacy Policy.
 
-## GROUNDS FOR DATA COLLECTION
+## [GROUNDS FOR DATA COLLECTION](#grounds-for-data-collection)
 
 By browsing, visiting, accessing, and/or using the Ecosystem (including any interaction with the Token) and/or when you provide personal data to us, you consent to the collection, storage, use, disclosure, and processing of your personal data by the Company in accordance with this Privacy Policy.
 
@@ -63,7 +60,7 @@ Ensuring compliance with applicable legal and financial regulatory obligations.
 
 Failure to provide the relevant personal data or limiting our ability to process your personal data may affect our ability to grant you access to the Ecosystem, provide the Services, and/or your ability to fully enjoy the benefits of the Ecosystem.
 
-## HOW DO WE RECEIVE INFORMATION ABOUT YOU?
+## [HOW DO WE RECEIVE INFORMATION ABOUT YOU?](#how-do-we-receive-information-about-you)
 
 The OpenForage Ecosystem and/or the Services may require the registration and provision of your information, including personal data.
 
@@ -81,15 +78,17 @@ To enable us to provide the OpenForage Ecosystem and/or Services effectively, th
 
 If you provide personal data about another individual, you confirm that you have obtained their consent to act on their behalf, to allow the processing of their data in accordance with this Privacy Policy, and to receive any data protection notices on their behalf.
 
-## WHAT TYPES OF INFORMATION WE COLLECT?
+## [WHAT TYPES OF INFORMATION WE COLLECT?](#what-types-of-information-we-collect)
 
 We collect the following personal data about you:
 
 **Profile and Registration Information-** When you create an account or register with the Ecosystem, you may be required to provide personal details such as your name, email address, country of residency, and other necessary information to facilitate your use of the Ecosystem and related Services.
 
+**Third-Party Account Information-** If you choose to link third-party accounts, such as social media accounts (e.g., Telegram or X), to your OpenForage profile, we may collect and analyze information from those accounts. For clarity, while the Company has access to this information, it does not control or manage your third-party accounts.
+
 **Blockchain Data-** We may collect and analyze public blockchain data related to the Tokens, including transaction IDs, wallet addresses, timestamps, transaction amounts, interactions with smart contracts, and user activity within the Ecosystem. Blockchain data is stored on decentralised ledgers and, while accessible by the Company, is not controlled or managed by the Company.
 
-**Wallet Information-** You may link your ERC-20 wallet (on Arbitrum or another Ethereum-compatible network supported by the Ecosystem) to your OpenForage profile to facilitate interactions with the Token and other Ecosystem functionalities. We may access wallet-related data, including wallet address and transaction details, to support your activities within the Ecosystem. However, the wallet remains under your control and is not managed by the Company.
+**Wallet Information-** You may link your Arbitrum One or Ethereum-compatible EVM wallet to your OpenForage profile to facilitate interactions with the Token and other Ecosystem functionalities. We may access wallet-related data, including wallet address and transaction details, to support your activities within the Ecosystem. However, the wallet remains under your control and is not managed by the Company.
 
 **Voluntary Information-** When you communicate with us—for example, through customer support inquiries, feedback forms, or email—we collect the personal data you provide to respond effectively to your inquiries or feedback.
 
@@ -101,25 +100,29 @@ Additional Information We Collect:
 
 **Ecosystem Usage Data-** We collect data about how you interact with the Ecosystem. This includes, but is not limited to, the type of device you use, your operating system language, your browser type, your geolocation, and details about your activities within the Ecosystem.
 
-**Platform Interference Data-** To ensure optimal performance of the Ecosystem, we may access data about applications installed on your device if such applications interfere with the Ecosystem’s functionality (e.g., blocking notifications). In such cases, you may be notified to take corrective action.
+**Investor Verification and Authentication Data- **If you sign in to the investor portal or apply for investor accreditation verification, we collect and process authentication identifiers (including your Google OAuth account identifier and email address), third-party accreditation and identity/AML verification status and reference identifiers received from InvestReady and its sub-processors (such as Plaid), jurisdiction/eligibility status, and linked Arbitrum or EVM wallet addresses.
 
-## TRACKING TECHNOLOGIES – COOKIES
+**Contributor Stats Data-** If you use contributor-stats functionality in the Library or related Services, we may collect and process contributor stats derived from all evaluated expressions and related local evaluation results produced on your machine. Contributor stats may include private discretionary research records, wallet address, era and software version, run identifiers, local machine details, runtime details, timing metadata, scores, summary-only PnL or performance aggregates, and server-side IP address metadata, request timing, user-agent data, and related security logs recorded during upload or readback.
+
+Contributor-stats upload is on by default in the Library and the Forager Agent. You can turn it off at any time by setting contributor_stats_upload_opt_out to true in your Library settings or by running \`forager settings set sharing=off\` in the Forager Agent; no new contributor stats are then recorded or uploaded. Wallet private keys, seed phrases, third-party API keys, and authentication secrets are excluded from contributor stats.
+
+## [TRACKING TECHNOLOGIES – COOKIES](#tracking-technologies-cookies)
 
 A cookie is a small piece of text sent to your browser or device when you access the OpenForage Ecosystem or its associated Services. Cookies are used to enhance and personalise your experience on the Platform.
 
-## Types of Cookies Used
+## [Types of Cookies Used](#types-of-cookies-used)
 
 **Persistent Cookies**: These cookies may be used to save your settings and customisations on the OpenForage Ecosystem. For instance, if you log in to the Platform, a persistent cookie will help recognise you as an authorised user, so you do not need to log in every time you access the Platform.
 
 **Session Cookies**: These cookies are temporary and help improve the functionality of the Services during your session but are deleted when you close your browser or application.
 
-**Cookie Management and Consent-** Strictly necessary cookies (those required for the Service to function, including session-management and security cookies) are set without your prior consent on the legal basis of legitimate interest. For all other cookies (including persistent cookies used for analytics or preference-saving), the Company will request your consent on first visit through a cookie-consent banner; you may accept or reject non-essential cookies, and you may withdraw consent at any time through the cookie-preference controls accessible on the Service. You may also modify your browser or device’s security settings to approve or reject cookies on a case-by-case basis or reject all cookies, and you may delete existing cookies at any time. Please note that deleting or disabling cookies may impact the functionality of certain parts of the Ecosystem or Services.
+**Cookie Management and Consent- **The Website uses strictly necessary cookies and local browser storage required for security, session authentication (including investor portal sign-in), and core site functionality, and does not deploy third-party advertising cookies. If optional analytics or preference cookies are introduced in the future, you may manage or disable them through your browser settings or any site controls made available at that time. Disabling strictly necessary cookies may prevent sign-in or core features from operating.
 
 We may use analytics or similar technologies to understand how users interact with the Platform and to improve functionality and performance.
 
 **Your Control Over Cookies-** You can manage your cookie preferences directly through your browser or device settings. If you choose to reject or disable cookies, certain features or functionality of the Ecosystem may be limited.
 
-## HOW DO WE USE THE INFORMATION WE COLLECT?
+## [HOW DO WE USE THE INFORMATION WE COLLECT?](#how-do-we-use-the-information-we-collect)
 
 We use your information collected for the following purposes:
 
@@ -147,7 +150,11 @@ We use your information collected for the following purposes:
 
 **Ancillary Purposes-** We may use your personal data for any ancillary purposes related to the above, provided such use is necessary for delivering the Services.
 
-## WITH WHOM YOUR PERSONAL DATA MAY BE SHARED?
+**Contributor Stats Operations-** We use contributor-stats data to operate wallet-scoped contributor dashboards, validate upload integrity, support contributor accounting, detect abuse or fraud, debug local and server-side evaluation flows, measure system performance, and analyse protocol participation. Contributor stats are not used to provide personal investment advice or a complete user-facing PnL time series.
+
+The Company may use contributor-stats records, including evaluated expressions and evaluation results, for research and to develop and train models and tools used in the Protocol.
+
+## [WITH WHOM YOUR PERSONAL DATA MAY BE SHARED?](#with-whom-your-personal-data-may-be-shared)
 
 We may share your personal data with the following persons:
 
@@ -158,6 +165,8 @@ We may share your personal data with the following persons:
 **Service Providers-** We may share your personal data, as reasonably necessary, with contractors or consultants, including vendors and suppliers that provide services related to the operation, development, and maintenance of the Ecosystem. These service providers may also assist with analytics and other operational support. The Company requires all service providers to adhere to obligations of confidentiality and limits the use of your personal data to the extent necessary to provide their services.
 
 **Sanctions Screening Providers-** We may share your wallet address, IP address, and related on-chain data with recognised sanctions-screening providers (such as Chainalysis, TRM Labs, or equivalent) to comply with applicable sanctions laws administered by the United States Office of Foreign Assets Control (OFAC), the United Nations, the European Union, the United Kingdom, and other relevant authorities.
+
+**Investor Verification, Authentication, and Cloud Providers- **Where you use the investor portal or sign-in features, we share necessary authentication and verification data with Google (Google OAuth), InvestReady and its identity/financial verification partners (including Plaid), and our cloud, security, and edge infrastructure providers (including Google Cloud Platform, Amazon Web Services, and Cloudflare).
 
 **Law Enforcement and Legal Authorities-** We may share your personal data with law enforcement authorities, courts, tribunals, or legal advisors when required to respond to legal requests, comply with a legal obligation, or protect and defend the rights or property of the Company or its users.
 
@@ -171,7 +180,7 @@ We may share your personal data with the following persons:
 
 **Public Forums and Social Media-** If you choose to share personal information on social media sites, forums, or public areas of the Ecosystem, the disclosure is your responsibility. Exercise caution when sharing personal data in such forums, as the information may be accessed or used by others for unintended purposes.
 
-## USE OF AGGREGATED DATA
+## [USE OF AGGREGATED DATA](#use-of-aggregated-data)
 
 We make every effort to ensure that aggregated data does not include any personally identifiable information. The blockchain technologies powering the Platform and/or enabling the delivery of the Services may analyse and/or combine all information we receive (as set out under this Privacy Policy), with information from other users to create aggregated data that may be disclosed to and utilised by us, our affiliates and by third parties without restriction, on commercial terms that we can determine in our sole discretion, for purposes including but not limited to;
 
@@ -185,41 +194,47 @@ marketing strategies and for entering into commercial contracts in order to prov
 
 to periodically enhance the Platform and/or the Services.
 
-## ACCESS AND CORRECTION
+## [ACCESS AND CORRECTION](#access-and-correction)
 
 You may request access to and correction of, your personal data and limit the processing of your personal data or make any enquiries or complaints in respect of the processing of your personal data, by contacting us at the contact details set out in “How to Contact Us” section below. You are responsible for informing us when your personal data or preferences have changed and require updating. We shall, within a reasonable time frame, attend to your request for access to and correction of your personal data or updating of your preferences.
 
-You may at any time, in your sole discretion or at the direction of our data protection team, delete content containing personal data which you have shared in the Ecosystem.
+You may submit requests to access, correct, restrict, or delete personal data we hold about you by contacting [privacy@openforage.ai](mailto:privacy@openforage.ai). All requests are subject to identity verification and applicable legal, regulatory, compliance, audit, security, encrypted-backup, on-chain immutability, and contributor-stats permanent-archive exceptions.
 
 As the Token operates on a decentralised blockchain, certain data stored on the blockchain, such as transaction details and wallet addresses, cannot be modified or deleted due to the immutable nature of blockchain technology. While we can assist with updates to data stored within our systems, further blockchain-related data is beyond our control.
 
-## INTERNATIONAL TRANSFERS
+Contributor-stats records currently have no automated self-service delete path. You may contact us to request correction, restriction, or deletion, but fulfilment may be limited where the records are required for audit, security, fraud prevention, contributor accounting, protocol integrity, legal compliance, or dispute-resolution purposes.
+
+## [INTERNATIONAL TRANSFERS](#international-transfers)
 
 **Off-chain storage:** We store information and data on public and/or private cloud, where your data can be stored and/or backed up in any of the jurisdictions where the cloud service providers provide their cloud service. You hereby consent that we may store your personal data on our cloud server, which may be located outside the Republic of Panama (where the Company is incorporated) or the jurisdiction in which the Services were obtained or used.
 
 The Company utilises a network of storage and server resources designed to meet the security and accessibility requirements of the Ecosystem. We engage only service providers that demonstrate the capability to manage the technology, volume, and sensitivity of the data provided by users of the Ecosystem and its Services.
 
-The Company will not transfer your personal data to a country or territory outside the Republic of Panama or Singapore that does not provide protection of personal data that is comparable to the protection under Panama Law 81 of 2019 or the PDPA.
+Because the Ecosystem operates globally, your personal data may be transferred to, stored in, and processed in jurisdictions outside the Republic of Panama or your country of residence — including the United States, the European Economic Area, Singapore, and other jurisdictions where our cloud infrastructure, security, authentication, sanctions-screening, and investor-verification providers (including Google Cloud, Amazon Web Services, Cloudflare, Google, InvestReady, and Plaid) operate. Data-protection laws in those jurisdictions may differ from those in your home jurisdiction. By using the Service or providing personal data, you expressly consent to such international transfers; where required by applicable law, the Company relies on your consent, contractual necessity, and reasonable technical and contractual safeguards.
 
-## RETENTION
+## [RETENTION](#retention)
 
-We do not collect or store personal data beyond what is necessary to operate the Services. The Company applies the following retention periods unless a longer period is required by applicable law or regulatory direction: (a) wallet addresses, transaction history, and on-chain data captured for AML/CFT, sanctions-screening, audit, dispute-resolution, or protocol-governance purposes — retained for seven (7) years from the date of the relevant interaction, consistent with prevailing AML record-keeping obligations; (b) IP address logs and access logs collected for security and anti-fraud purposes — retained for twelve (12) months; (c) profile and registration information voluntarily provided — retained for two (2) years from the date of the User’s last interaction with the Service; and (d) anonymised analytics or system logs — retained for a maximum of twelve (12) months and anonymised or deleted thereafter.
+We retain personal data as needed to operate, secure, and defend the Services and comply with legal obligations. Subject to encrypted backup lifecycles, legal holds, audit, security investigations, and operational requirements, our target retention periods are: (a) wallet addresses, investor verification records, transaction history, and on-chain data for AML/CFT, sanctions screening, accreditation compliance, audit, or dispute resolution — at least seven (7) years from the relevant interaction; (b) IP address and access security logs — target window of twelve (12) months; (c) voluntarily provided profile and support information — target window of two (2) years after last interaction; and (d) anonymised analytics or system telemetry — target window of twelve (12) months before anonymisation or deletion, except as stated below for contributor stats.
 
-Any information voluntarily provided by users (e.g., via support inquiries) will be retained only for as long as necessary to address the inquiry and for a maximum period of two (2) years thereafter for legal, regulatory, or operational purposes.
+Information voluntarily provided via support inquiries is retained under a target period of up to two (2) years after resolution, subject to legal holds, compliance, security, and encrypted-backup lifecycles.
 
 If you do not interact with the Services for a consecutive period of one (1) year, any voluntarily provided personal data may be deleted, except where retention is necessary to meet legal, regulatory, or operational obligations.
 
-Data stored on Arbitrum, the underlying Ethereum settlement layer, or other distributed ledger technologies supporting the protocol (“On-Chain Storage”) is not controlled or held by the Company. Such data is publicly accessible but remains outside the Company’s control or possession due to the decentralized nature of blockchain technology.
+Data stored on Arbitrum One or any other supported Ethereum-compatible blockchain network or other distributed ledger technologies supporting the protocol (“On-Chain Storage”) is not controlled or held by the Company. Such data is publicly accessible but remains outside the Company’s control or possession due to the decentralized nature of blockchain technology.
 
-As the owner of Tokens and any associated wallets, you are solely responsible for controlling your activity on the blockchain, including the retention or deletion of such data. The Company has no ability, nor obligation, to retain or delete data stored in On-Chain Storage. To the extent that analytics or system logs are collected to monitor Platform performance or security, such data will be retained for a maximum of twelve (12) months and will be anonymized or deleted thereafter.
+As the owner of Tokens and any associated wallets, you are solely responsible for controlling your activity on the blockchain, including the retention or deletion of such data. The Company has no ability, nor obligation, to retain or delete data stored in On-Chain Storage. Operational analytics and system logs follow the target retention periods stated above, subject to security, audit, and backup lifecycles.
 
-## LINKS TO OTHER WEBSITES OR APPS
+Contributor-stats operational records, including uploaded local evaluation results, machine and runtime metadata, wallet-scoped summary records, and associated server-side IP address metadata, may be retained indefinitely unless the Company publishes a different contributor-stats retention period or delete workflow.
+
+Contributor-stats records may be moved to a permanent archive held by the Company, from which they are not automatically deleted.
+
+## [LINKS TO OTHER WEBSITES OR APPS](#links-to-other-websites-or-apps)
 
 Our Services may link to or refer to websites or mobile device services that we do not control. Any personal data you provide on the linked pages is provided directly to this third party and is subject to this third party’s provider’s privacy policy. This Privacy Policy does not apply to such other websites or mobile device services, and we are not responsible for the privacy practices or content of any website or mobile device service not controlled by us.
 
 If you have any concerns, we urge you to review the terms of those other websites or mobile device services for more information about their applicable policies.
 
-## HOW WE PROTECT YOUR INFORMATION
+## [HOW WE PROTECT YOUR INFORMATION](#how-we-protect-your-information)
 
 We have implemented administrative, technical, and physical safeguards to prevent unauthorised access, use, or disclosure of your personal data. Your information is stored on secure servers and is not publicly accessible. Access to your personal data is limited to employees or partners who require it to fulfill the purposes outlined in this Privacy Policy.
 
@@ -251,23 +266,23 @@ We will manage data breaches in accordance with the **Guide on Managing and Noti
 
 **Acknowledgment of Risks-** Despite our robust security measures, you acknowledge that malicious actors, evolving hacking technologies, and other threats may compromise your personal data.
 
-**Limitation of Liability-** To the fullest extent permitted by law, you waive any claims against the Company for any loss, liability, damage, or cost incurred due to data breaches, except where such breaches result from the Company’s negligence, fraud, or willful misconduct.
+**Limitation of Liability- **To the fullest extent permitted by law, you waive any claims against the Company for any loss, liability, damage, or cost incurred due to data breaches, except where such breaches result directly from the Company’s fraud or intentional willful misconduct, or to the extent liability cannot lawfully be excluded or limited under mandatory applicable law (and subject in all cases to the Limitation of Liability and Aggregate Liability Cap in the Terms).
 
-## CHILDREN
+## [CHILDREN](#children)
 
-The Ecosystem and its Services are intended for use by individuals who are 18 years of age or older. If you are under 18 years of age, you must obtain the consent of your legal guardian to use the Services.
+The Ecosystem and its Services are strictly limited to individuals who are at least 18 years of age (or the legal age of majority in their jurisdiction, whichever is higher). Individuals under 18 years of age are not permitted to use the Service.
 
-We do not knowingly collect personal data from individuals under 18 years of age without the consent of their legal guardian. If you become aware that a child under 18 years of age has been using the Services without proper consent, or if someone has been using the Services on behalf of a child without proper consent, please contact us using the details provided under the “How to Contact Us” section. Upon notification, we will take reasonable steps to delete the child’s personal data from our active databases.
+We do not knowingly collect personal data from individuals under 18 years of age. If you become aware that an individual under 18 years of age has provided personal data or used the Service, please contact us immediately at [privacy@openforage.ai](mailto:privacy@openforage.ai) so we can investigate and take appropriate steps to suspend access and delete personal data where lawful.
 
-We reserve the right to periodically review our user base and take appropriate action if we have reasonable grounds to believe that an individual using the Services is under 18 years of age and lacks the necessary consent. Such actions may include, but are not limited to, restricting access to or deleting the user’s account.
+We reserve the right to suspend or terminate any account if we have reasonable grounds to believe the user is under 18 years of age or the legal age of majority.
 
-## COMPANIES OR LEGAL ENTITIES
+## [COMPANIES OR LEGAL ENTITIES](#companies-or-legal-entities)
 
 The Ecosystem and its Services are intended for use by corporations or legal entities that are duly incorporated, validly existing, and in good standing in the jurisdiction in which they are established. We have no control over the personal data protection policies or practices adopted by these organisations or entities.
 
 By agreeing to this Privacy Policy, you acknowledge and accept that any personal data you provide to such corporations or legal entities while using the Ecosystem is shared at your own discretion and risk. The Company assumes no control over, and accepts no liability for, the handling of your personal data by these organisations or entities.
 
-## SPECIFIC PROVISIONS RELATED TO THE EUROPEAN UNION GENERAL DATA PROTECTION REGULATION
+## [SPECIFIC PROVISIONS RELATED TO THE EUROPEAN UNION GENERAL DATA PROTECTION REGULATION](#specific-provisions-related-to-the-european-union-general-data-protection-regulation)
 
 We acknowledge that the **General Data Protection Regulation (GDPR)** will apply if we process or hold personal data of individuals residing in the European Union (EU) or if we offer goods or services to individuals in the EU (“EU Individuals”). The European Union is a Restricted Jurisdiction; this section applies in the limited residual cases where EU data nonetheless reaches the Company (for example, if a user successfully circumvents the geographic restriction).
 
@@ -323,13 +338,13 @@ If the breach poses a high risk to individuals’ rights and freedoms, we will n
 
 **Acknowledgment of GDPR Compliance-** By continuing to use the OpenForage Ecosystem, you agree that this Privacy Policy and the Terms and Conditions of the OpenForage Ecosystem provide sufficient protection for your personal data rights under the GDPR. You also agree that actions taken by the Company in response to your requests under the GDPR are compliant in all respects.
 
-## MODIFICATIONS OF THIS PRIVACY POLICY
+## [MODIFICATIONS OF THIS PRIVACY POLICY](#modifications-of-this-privacy-policy)
 
 We reserve the right to update or modify this Privacy Policy at any time and from time to time. By continuing to use the Services after any such changes, you agree to follow and be bound by this Privacy Policy as changed. For these reasons, we encourage you to periodically review this Privacy Policy for the latest version.
 
 We may, from time to time, modify or update this Privacy Policy where required under or by any data protection laws applicable to the Ecosystem and/or the Services.
 
-## HOW TO CONTACT US
+## [HOW TO CONTACT US](#how-to-contact-us)
 
 If you have any questions, comments, requests, or concerns related to this Privacy Policy or the privacy practices for our service, please contact us at:
 
@@ -337,10 +352,12 @@ If you have any questions, comments, requests, or concerns related to this Priva
 
 Attention: Chief Data Protection Officer
 
-Email: privacy@openforage.ai
+Email: [privacy@openforage.ai](mailto:privacy@openforage.ai)
 
-You may also contact our Data Protection team: privacy@openforage.ai
+You may also contact our Data Protection team: [privacy@openforage.ai](mailto:privacy@openforage.ai)
 
-## ENGLISH VERSION AND OTHER LANGUAGES
+## [ENGLISH VERSION AND OTHER LANGUAGES](#english-version-and-other-languages)
 
 If there is a conflict between this English version of the Privacy Policy and the corresponding versions in other languages, the terms in this English version shall prevail.
+
+© 2026 OpenForage Company, S.A. All rights reserved.

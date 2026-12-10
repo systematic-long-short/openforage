@@ -1,76 +1,51 @@
-# Disclaimer
+# Risk Disclaimer
 
-**Effective Date:** 2026-05-19
-**Last Updated:** 2026-05-19
+Last updated: December 10, 2026
 
-OpenForage Company, S.A. and its affiliates are not registered, licensed, authorised, recognised, approved or exempted in any jurisdiction as Virtual Asset Service Providers (VASPs), digital token service operators, financial institutions, financial advisers, nor any other regulated activity under any applicable securities regulation or VASP-related legislation, and do not hold nor purport to hold any licence with any regulator globally, nor does OpenForage Company, S.A. or its affiliates engage in any other form of regulated activity administered by any regulatory authority. Accordingly, OpenForage Company, S.A. is an unregulated person (with no licensing obligations) and must not be perceived as being licensed, regulated, sanctioned, endorsed or approved in any jurisdiction.
+## 1. Unregulated Status and No Financial, Legal, or Tax Advice
 
-## Protocol Risks
+OpenForage Company, S.A. (incorporated in the Republic of Panama) and its affiliates are not registered, licensed, authorized, recognized, approved, or exempted in any jurisdiction as Virtual Asset Service Providers (VASPs), investment advisers, broker-dealers, commodity trading advisors, fund managers, or financial institutions. Nothing published on openforage.ai, in the OpenForage documentation, in the openforage library, or through Forager Agent constitutes financial, investment, legal, accounting, or tax advice, nor a recommendation or general solicitation to acquire or dispose of any digital asset.
 
-The following risk disclosures, drawn from our Terms & Conditions, describe risks you assume by interacting with the OpenForage Ecosystem and the Tokens.
+All website disclosures, performance figures, metrics, backtests, and forward-looking descriptions are provided strictly for informational purposes and are qualified in their entirety by the [Terms & Conditions](https://openforage.ai/terms) and [Privacy Policy](https://openforage.ai/privacy).
 
-By participating in the Ecosystem or using the Tokens, you acknowledge and accept the following risks:
+## 2. Accredited-Investor and Jurisdictional Eligibility
 
-Loss of Access to Tokens
+Access to the OpenForage investor portal and RISKUSD/atRISKUSD vault deposits is strictly restricted. Vault participation is not offered to retail U.S. persons, residents of the European Union, residents of Singapore, or any person or entity located in or subject to comprehensive economic sanctions (including OFAC, UN, EU, and UK sanctions).
 
-A private key, or a combination of private keys, is necessary to control and dispose of the Tokens stored in your self-custodial digital wallet. Loss of the requisite private key(s) associated with your wallet will result in the irreversible loss of your Tokens.
+Eligible U.S. accredited investors who complete independent third-party accreditation verification through InvestReady under Regulation D Rule 506(c), and eligible verified non-U.S. persons under Regulation S, may access the investor portal subject to ongoing compliance checks. Signal, strategy, and views contributors using the openforage Python library or Forager Agent do not undergo KYC, but remain solely responsible for complying with local laws and may not participate from any comprehensively sanctioned jurisdiction.
 
-If any third party gains access to your private key(s), including by accessing your login credentials or exploiting vulnerabilities in your wallet, they may misappropriate your Tokens without recourse.
+## 3. High-Risk Nature of atRISKUSD and Total-Loss Risk
 
-Errors or malfunctions in the wallet you use to store Tokens, or your failure to properly maintain or use such a wallet, may result in the loss of your Tokens. Transactions in the Tokens are irreversible, and losses due to accidental or fraudulent transactions may not be recoverable. For example, sending Tokens to an incorrect address may result in permanent loss.
+Allocating assets into atRISKUSD exposes capital to systematic quantitative trading strategies across volatile digital-asset markets. Past performance, backtested simulations, and historical Sharpe or return statistics are not indicative of future results. There is no guarantee of profit, yield, liquidity, or principal preservation.
 
-Blockchain-Related Risks
+You may lose some or all of the value of any digital assets deposited into OpenForage vaults or held in RISKUSD, atRISKUSD, or FORAGE. Only allocate capital you can afford to lose completely.
 
-The Tokens operate on Arbitrum, an Ethereum-compatible Layer 2 network, and are subject to the inherent risks of decentralised blockchain systems and of the underlying Ethereum settlement layer. These include:
+## 4. Self-Custodial Wallets, Smart Contracts, and Execution-Venue Risks
 
-Mining or validator attacks, such as double-spend attacks, majority mining power attacks, or selfish-mining attacks, which could compromise the integrity of Token transactions.
+OpenForage interacts with self-custodial wallets and smart contracts deployed on Arbitrum and Ethereum. You are solely responsible for securing your private keys, seed phrases, and wallet software. Loss or compromise of private keys, mistaken transfers, or unauthorized transactions are irreversible and cannot be recovered by OpenForage Company, S.A.
 
-Network vulnerabilities, forks, and changes to cryptographic protocols or consensus mechanisms that may impact the functionality and security of the Tokens.
+Smart contracts, bridges, oracles, and blockchain networks remain subject to software bugs, exploits, consensus failures, chain reorganizations, congestion, and governance attacks. Systematic trading execution relies on third-party execution venues (including Hyperliquid and Lighter); any insolvency, hack, downtime, API restriction, liquidity freeze, or regulatory action affecting an execution venue may impair strategy performance, delay redemptions, or result in partial or total loss of vault capital.
 
-Any successful attack on Arbitrum, the underlying Ethereum settlement layer, or significant network congestion may delay or invalidate transactions involving Tokens.
+## 5. Forager Agent, Local Execution, and Third-Party Model Risks
 
-Hacking and Security Weaknesses
+Forager Agent and the openforage Python library execute locally on hardware you control and may invoke third-party AI model APIs using API keys and spend budgets you configure. You are solely responsible for your local compute environment, sandbox configuration, API keys, model-provider billing, and any code or signals generated or submitted from your machine.
 
-Hackers or malicious entities may attempt to exploit vulnerabilities in the Ecosystem or the Arbitrum or Ethereum networks, including through attacks such as malware, phishing, denial of service, consensus-based attacks, or Sybil attacks.
+Signal, strategy, and view acceptance, scoring, and USDC contributor rewards are governed strictly by the active era rules, automated anti-gaming checks, and discretionary program terms set forth in the Terms & Conditions. Submission does not guarantee acceptance or payout.
 
-As the Ecosystem is built on decentralised, open-source software, there is a risk of unintentional or intentional introduction of vulnerabilities, including weaknesses in smart contract code, which could result in loss of functionality or value for Tokens.
+## 6. No Insurance, No Reserve Fund, and Discretionary Treasury
 
-Although the Company implements commercially reasonable security measures, the Company cannot guarantee protection against all cybersecurity threats.
+Digital assets held in wallets or OpenForage vaults are not bank deposits and are not insured by the FDIC, SIPC, or any public or private deposit-insurance or investor-protection scheme. OpenForage Company, S.A. maintains no reserve fund or obligation to indemnify losses.
 
-Venue Concentration Risk
+All protocol treasury allocations, contributor reward budgets, bonus programs, and any voluntary loss-mitigation actions remain strictly discretionary, subject to available treasury resources, and are never contractually guaranteed.
 
-The Ecosystem’s trading operations may rely on a limited number of execution venues (including, without limitation, Hyperliquid). A regulatory action against, exploit of, liquidity crisis at, or operational failure of any such venue may interrupt the Ecosystem’s trading activities, delay redemptions, or impair the value of atRISKUSD. The Company maintains contingency plans for venue concentration but cannot guarantee that a fallback venue will be immediately available in all circumstances.
+## 7. Operational Continuity, Regulatory Uncertainty, and Taxation
 
-Market-Related Risks
+The OpenForage ecosystem relies on a small core engineering and operations team; operational continuity, software maintenance, and service availability may be materially affected by team availability, infrastructure disruptions, or commercial changes. There is no commitment or guaranteed timeline for any protocol change or decentralization milestone.
 
-Tokens are utility tokens designed exclusively for use within the Ecosystem and are not intended as financial instruments. However, third-party exchanges may facilitate trading of the Tokens, and such markets may be unregulated and subject to volatility.
+Regulatory frameworks governing digital assets, stablecoins, automated trading, and decentralized protocols (including U.S. federal and state securities and stablecoin laws, EU MiCA, and MAS guidance) are evolving rapidly and may restrict or terminate access in any jurisdiction at any time. You are solely responsible for determining and satisfying all income, capital-gains, withholding, and reporting tax obligations in your jurisdiction.
 
-The external value of Tokens, if any, may fluctuate significantly or diminish entirely. The Company does not guarantee liquidity or secondary market value for Tokens.
+## 8. Governing Terms
 
-Uninsured Losses and No Reserve Fund
+By accessing openforage.ai, connecting a wallet, running Forager Agent, or depositing into any OpenForage smart contract, you acknowledge that you have read, understood, and accepted all risks described above together with the binding [Terms & Conditions](https://openforage.ai/terms) and [Privacy Policy](https://openforage.ai/privacy).
 
-Unlike traditional financial instruments or accounts, Tokens are not insured by any public or private insurance scheme. The Company does not maintain a reserve fund, insurance pool, or other dedicated mechanism to compensate for User losses. Any voluntary loss-coverage actions taken by the OpenForage governance treasury are discretionary, governance-approved, capped, and not contractually owed to any User. In the event of loss, theft, or diminution of value, there is no recourse unless you independently secure insurance coverage.
-
-Team Dependency Risk
-
-The Ecosystem currently depends on a small operational team for software development, infrastructure operation, parameter tuning, and protocol governance support. Operational continuity, including the availability and quality of the Service, is materially affected by the team’s continued engagement. The Company is pursuing a published trajectory of progressive decentralization through governance, including the transfer of operational authority to FORAGE governance over time; however, until that decentralization is complete, the team-dependency risk remains material. There is no guarantee that the decentralization trajectory will be completed on any specific timeline, or at all.
-
-Regulatory Risks
-
-The regulatory status of blockchain technology and tokens remains uncertain in many jurisdictions and is rapidly evolving. Regulatory changes or enforcement actions — including without limitation those arising from the United States Guiding and Establishing National Innovation for U.S. Stablecoins (“**GENIUS**”) Act, the European Union Markets in Crypto-Assets Regulation (“**MiCA**”), guidance and enforcement positions adopted by the Monetary Authority of Singapore (“**MAS**”), and equivalent regulatory regimes in any other jurisdiction — could impact OpenForage, the Tokens, or your ability to use the Ecosystem.
-
-The Company may cease operations in certain jurisdictions if regulatory changes make it illegal or commercially unviable to continue providing the Service in those areas.
-
-Taxation Risks
-
-The tax implications of acquiring, holding, and using Tokens vary by jurisdiction. You are solely responsible for consulting with tax advisors and complying with applicable tax laws, which may include withholding taxes, income taxes, and reporting obligations.
-
-Company Disruption Risks
-
-The Ecosystem may face disruptions due to unfavourable market conditions, technological challenges, intellectual property disputes, or other commercial factors. These disruptions could impact the availability, utility, or functionality of Tokens.
-
-While the Company will take reasonable steps to mitigate operational risks, there is no guarantee that such measures will prevent all disruptions.
-
-Unanticipated Risks
-
-Cryptographic tokens like Tokens represent evolving technology. In addition to the risks identified above, there may be other unanticipated risks associated with your acquisition, holding, or use of Tokens. These risks may arise from unforeseen circumstances or as combinations of the risks described in these Terms.
+© 2026 OpenForage Company, S.A. All rights reserved.
