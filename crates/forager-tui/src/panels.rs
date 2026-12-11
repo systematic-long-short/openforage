@@ -561,10 +561,14 @@ fn setting_rows(view: &Value) -> Vec<(&'static str, String, &'static str)> {
         (
             "Sharing",
             format!(
-                "statistics and traces to OpenForage: off · {}",
-                cell(&view["sharing"]["reason"])
+                "contributor stats to OpenForage: {}",
+                if view["sharing"]["on"].as_bool() == Some(false) {
+                    "off (opted out)"
+                } else {
+                    "on (default)"
+                }
             ),
-            "off in this release",
+            "sharing=on|off",
         ),
         (
             "Providers",

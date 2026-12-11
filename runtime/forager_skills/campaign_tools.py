@@ -66,19 +66,42 @@ def campaign_status(id=None):
     opened, held = records.opening(campaign_id), records.held(campaign_id)
     protocol = records.rows(campaign_id, records.PROTOCOL)
     staged = {row.get("stage") for row in records.rows(campaign_id, records.STAGES)}
-    nothing = dict.fromkeys(("attempted", "completed", "in_flight", "failed"))
-    unread = dict.fromkeys(("submitted", "pending", "accepted", "rejected", "ambiguous", "results_through"))
-    coverage = dict.fromkeys(("valid_pairs", "evaluated_pairs", "dependency_pairs", "catalogue_features", "loaded_features"))
+    live = records.live_engine_snapshot()
+    subs = records.live_submissions()
+    baseline_path = records.root() / campaign_id / "baseline.json"
+    baseline_data = records.read_json(baseline_path) if baseline_path.is_file() else None
+    coverage = {
+        "valid_pairs": live["threads_total"],
+        "evaluated_pairs": live["completed_evaluations"],
+        "dependency_pairs": 0,
+        "catalogue_features": None,
+        "loaded_features": None,
+    }
     return {
         "id": campaign_id, "state": held["state"], "resume_target": held["resume_target"],
         "objective": opened.get("objective"), "era": opened.get("era"), "config": opened.get("config"),
-        "baseline": {"kind": None, "target_completed": TARGET, "observed_completed": None, "availability": "unavailable", "reason": BASELINE_UNREAD},
+        "baseline": {
+            "kind": "frozen" if baseline_data else live["availability"],
+            "target_completed": TARGET,
+            "observed_completed": baseline_data["observed_completed"] if baseline_data else live["completed_evaluations"],
+            "availability": "frozen" if baseline_data else live["availability"],
+            "error": None if baseline_data else live.get("error"),
+            "frozen_at": baseline_data.get("frozen_at") if baseline_data else None,
+        },
         "preregistration": _registered(protocol[-1]) if protocol else None,
         "stages": {name: name in staged for name in STAGE_NAMES},
-        "counts": {**nothing, "reason": COUNTS_UNREAD},
+        "counts": {
+            "availability": live["availability"],
+            "error": live.get("error"),
+            "attempted": None if live["completed_evaluations"] is None or live["failed_evaluations"] is None else live["completed_evaluations"] + live["failed_evaluations"],
+            "completed": live["completed_evaluations"],
+            "in_flight": live["threads_running"],
+            "failed": live["failed_evaluations"],
+        },
         "trials": records.trials(campaign_id),
-        "submissions": {**unread, "reason": records.SUBMISSIONS_UNREAD},
-        "coverage": {**coverage, "reason": COVERAGE_UNREAD},
+        "submissions": subs,
+        "coverage": coverage,
+        "checkpoints": len(records.rows(campaign_id, "checkpoints.jsonl")),
         "segments": [{"era": opened.get("era"), "config_hash": opened.get("config_hash"), "opened_at": opened.get("opened_at")}],
     }
 

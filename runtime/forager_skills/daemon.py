@@ -1,8 +1,10 @@
+import gc
 import importlib
 import json
 import os
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import openforage
@@ -22,6 +24,7 @@ PROVIDER_VARIABLES = {
     "openrouter": "OPENROUTER_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
+    "google": "GOOGLE_API_KEY",
     "moonshot": "MOONSHOT_API_KEY",
 }
 SERVER_SECONDS = 130
@@ -47,7 +50,8 @@ def start(miners=None, budget=None, accept_terms=False, data_dir=None, models=No
     payload = start_search(data_dir)
     registry.mark(settings.KNOWN_MINERS, False)
     hardware = settings_tools.settings_read()["hardware"]
-    return {"status": "started", "wallet": address, "hardware": hardware, **_report(payload, values, chosen)}
+    sharing = settings_tools.settings_read()["sharing"]
+    return {"status": "started", "wallet": address, "hardware": hardware, "sharing": sharing, **_report(payload, values, chosen)}
 
 
 def _apply_start_flags(values, models=None, cpu=None, memory=None, split=None, rules_dir=None):
@@ -84,25 +88,52 @@ def _apply_start_flags(values, models=None, cpu=None, memory=None, split=None, r
         values["rules_dir"] = str(Path(rules_dir).expanduser())
 
 
+_STATUS_CACHE_LOCK = threading.Lock()
+_STATUS_CACHE = {}
+_STATUS_CACHE_TTL_S = 2.0
+
+
+def _invalidate_library_status_cache():
+    with _STATUS_CACHE_LOCK:
+        _STATUS_CACHE.clear()
+
+
 def start_search(data_dir=None):
+    _invalidate_library_status_cache()
     payload = _start_engine(data_dir)
     _refuse_configuration(payload)
+    _invalidate_library_status_cache()
     return payload
 
 
 def stop_library(data_dir=None):
+    _invalidate_library_status_cache()
     if _engine_state().get("running"):
-        return supervisor.call("engine.stop")
+        res = supervisor.call("engine.stop")
+        _invalidate_library_status_cache()
+        return res
     if (settings.home() / "run" / "engine.json").exists():
         return {"running": False, "reason": "engine_gone"}
-    payload = _call(lambda: _library_status(data_dir))
+    payload = _call(lambda: _library_status(data_dir, fresh=True))
     if not payload.get("running"):
         return payload
-    return _call(lambda: openforage.stop(data_dir=data_dir))
+    res = _call(lambda: openforage.stop(data_dir=data_dir))
+    _invalidate_library_status_cache()
+    return res
 
 
-def _library_status(data_dir):
-    return importlib.import_module("openforage.background").status(data_dir=data_dir)
+def _library_status(data_dir, fresh=False):
+    key = (str(settings.home()), None if data_dir is None else str(data_dir))
+    if not fresh and os.environ.get("FORAGER_NO_STATUS_CACHE") != "1":
+        now = time.monotonic()
+        with _STATUS_CACHE_LOCK:
+            cached = _STATUS_CACHE.get(key)
+            if cached is not None and (now - cached[0]) < _STATUS_CACHE_TTL_S:
+                return dict(cached[1])
+    result = importlib.import_module("openforage.background").status(data_dir=data_dir)
+    with _STATUS_CACHE_LOCK:
+        _STATUS_CACHE[key] = (time.monotonic(), dict(result))
+    return result
 
 
 def _start_engine(data_dir):
@@ -235,7 +266,11 @@ def _bounded(action, may_arrive=False, seconds=SERVER_SECONDS):
         try:
             done["value"] = action()
         except BaseException as error:
+            if error.__traceback__ is not None:
+                traceback.clear_frames(error.__traceback__)
             done["error"] = error
+        finally:
+            gc.collect()
 
     worker = threading.Thread(target=attempt, name="forager-server-call", daemon=True)
     worker.start()
@@ -271,7 +306,7 @@ def _daily_read(reader, data_dir):
         return _uncounted("server_unavailable" if failure.kind == "server_unavailable" else "not_signed_in")
     except (ConnectionError, *_network_errors()):
         return _uncounted("server_unavailable")
-    except _library_errors() as error:
+    except (*_library_errors(), RuntimeError) as error:
         return _uncounted(str(getattr(error, "reason", "") or type(error).__name__))
     return {"counter": pair["counter"], "used": pair["used"], "limit": pair["limit"], "reason": None, "read_at_ms": _now_ms()}
 
@@ -321,6 +356,17 @@ def _network_errors():
 
 def _library_errors():
     library = getattr(importlib.import_module("openforage.errors"), "OpenForageError", None)
-    settings = getattr(importlib.import_module("openforage.config.settings"), "SettingsError", None)
-    kinds = tuple(kind for kind in (library, settings) if isinstance(kind, type))
+    settings_err = getattr(importlib.import_module("openforage.config.settings"), "SettingsError", None)
+    extra = []
+    for mod_name, cls_name in (
+        ("openforage.local_server.errors", "LocalServerError"),
+        ("openforage.local_server", "LocalServerSubmissionContextError"),
+    ):
+        try:
+            cls = getattr(importlib.import_module(mod_name), cls_name, None)
+            if isinstance(cls, type):
+                extra.append(cls)
+        except Exception:
+            pass
+    kinds = tuple(kind for kind in (library, settings_err, *extra) if isinstance(kind, type))
     return kinds or (RuntimeError,)

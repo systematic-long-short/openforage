@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+forager-app-core.workspace = true
 forager-core.workspace = true
 forager-providers.workspace = true
 forager-types.workspace = true
@@ -21,6 +22,13 @@ ed25519-dalek.workspace = true
 serde.workspace = true
 sha2.workspace = true
 ureq.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tray-icon = { version = "0.28.0", default-features = false }
+tao = { version = "0.38.0", default-features = false }
 
 [lints]
 workspace = true

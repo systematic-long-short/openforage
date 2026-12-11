@@ -49,6 +49,7 @@ impl From<ProviderError> for Refusal {
     fn from(error: ProviderError) -> Self {
         let kind = match error {
             ProviderError::Unreachable(_) => "server_unavailable",
+            ProviderError::PlanQuotaLimited { .. } => "plan_quota_limited",
             _ => "needs_action",
         };
         refusal(kind, error.to_string())
@@ -124,7 +125,12 @@ fn model_call(supervisor: &Supervisor, channel: &Channel, args: Value) -> Result
     if let Some(reason) = current_budget(supervisor, &settings).refusal(&call.agent) {
         return Err(refusal("budget_used_up", reason));
     }
-    let catalog = Catalog::load(&Catalog::cache_path(&supervisor.home))?;
+    let extra = extra_provider_ids(&settings, call.model.as_deref());
+    let catalog = Catalog::load_for_home(
+        &Catalog::cache_path(&supervisor.home),
+        &supervisor.home,
+        &extra,
+    )?;
     let name = models::chosen(
         &settings,
         &call.agent,
@@ -134,13 +140,22 @@ fn model_call(supervisor: &Supervisor, channel: &Channel, args: Value) -> Result
     )
     .map_err(|reason| refusal("needs_action", reason))?;
     let (provider, model) = catalog.model(&name)?;
-    let price = model.cost.clone().ok_or_else(|| {
-        refusal(
-            "needs_action",
-            format!("{name} has no price in the catalogue, so its spend cannot be counted"),
-        )
-    })?;
-    let key = key_for(provider, &supervisor.home)?;
+    let is_plan = provider.is_cli_plan();
+    let price = if is_plan {
+        Price { input: 0.0, output: 0.0 }
+    } else {
+        model.cost.clone().ok_or_else(|| {
+            refusal(
+                "needs_action",
+                format!("{name} has no price in the catalogue, so its spend cannot be counted"),
+            )
+        })?
+    };
+    let key = if is_plan {
+        String::new()
+    } else {
+        key_for(provider, &supervisor.home)?
+    };
     let system = crate::rules::with_rules(call.system.as_deref());
     let request = Request {
         provider,
@@ -151,11 +166,16 @@ fn model_call(supervisor: &Supervisor, channel: &Channel, args: Value) -> Result
         max_tokens: call.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS),
     };
     let completion = complete(&request)?;
-    let cost_usd = cost(&completion, &price);
+    let cost_usd = if is_plan { 0.0 } else { cost(&completion, &price) };
     record(supervisor, &call.agent, &name, &completion, cost_usd)?;
-    Ok(
-        json!({"text": completion.text, "model": name, "usage": completion.usage, "cost_usd": cost_usd}),
-    )
+    Ok(json!({
+        "text": completion.text,
+        "model": name,
+        "usage": completion.usage,
+        "cost_usd": cost_usd,
+        "billing_mode": completion.billing_mode,
+        "latency_ms": completion.latency_ms,
+    }))
 }
 
 fn cost(completion: &Completion, price: &Price) -> f64 {
@@ -179,6 +199,8 @@ fn record(
         input_tokens: completion.usage.input_tokens,
         output_tokens: completion.usage.output_tokens,
         cost_usd,
+        billing_mode: completion.billing_mode.clone(),
+        latency_ms: completion.latency_ms,
     };
     let mut ledger = supervisor
         .ledger
@@ -211,10 +233,26 @@ fn budget_read(supervisor: &Supervisor) -> Result<Value, Refusal> {
 fn providers_list(supervisor: &Supervisor) -> Result<Value, Refusal> {
     let settings =
         settings::read(&supervisor.home).map_err(|reason| refusal("needs_action", reason))?;
-    let catalog = Catalog::load(&Catalog::cache_path(&supervisor.home))?;
+    let extra = extra_provider_ids(&settings, None);
+    let catalog = Catalog::load_for_home(
+        &Catalog::cache_path(&supervisor.home),
+        &supervisor.home,
+        &extra,
+    )?;
+    let cli_plans = forager_providers::probe_all();
     let connected: Vec<Value> = models::connected(&catalog, &supervisor.home)
         .into_iter()
-        .map(|provider| json!({"id": provider.id, "name": provider.name, "models": provider.models.len()}))
+        .map(|provider| {
+            let transport = if provider.is_cli_plan() { "cli_plan" } else { "api_key" };
+            let how = if provider.is_cli_plan() { "Subscription CLI" } else { "API key" };
+            json!({
+                "id": provider.id,
+                "name": provider.name,
+                "transport": transport,
+                "how": how,
+                "models": provider.models.len(),
+            })
+        })
         .collect();
     let chosen: serde_json::Map<String, Value> = AGENTS
         .iter()
@@ -223,5 +261,17 @@ fn providers_list(supervisor: &Supervisor) -> Result<Value, Refusal> {
             ((*agent).to_owned(), json!(name))
         })
         .collect();
-    Ok(json!({"connected": connected, "models": chosen}))
+    Ok(json!({"connected": connected, "models": chosen, "cli_plans": cli_plans}))
+}
+
+fn extra_provider_ids<'a>(settings: &'a Settings, asked: Option<&'a str>) -> Vec<&'a str> {
+    let mut ids: Vec<&'a str> = settings
+        .models
+        .values()
+        .filter_map(|name| name.split_once('/').map(|(p, _)| p))
+        .collect();
+    if let Some(p) = asked.and_then(|name| name.split_once('/').map(|(p, _)| p)) {
+        ids.push(p);
+    }
+    ids
 }

@@ -13,12 +13,15 @@ mod playbook;
 mod rules;
 mod sessions_command;
 mod supervisor_command;
+mod tray_keeper;
 mod update_command;
 mod wallet;
 mod why;
 
 use clap::{Args, CommandFactory as _, Parser, Subcommand};
-use forager_core::{Kernel, daemon, supervisor};
+use forager_app_core::cli_path;
+use forager_app_core::ipc_client::AppClient;
+use forager_core::{daemon, supervisor};
 use forager_types::{Exit, Failure};
 use serde_json::{Value, json};
 
@@ -64,6 +67,11 @@ enum Command {
     Pipelines(pipelines_command::PipelinesArgs),
     Campaign(campaign_command::CampaignArgs),
     Update(update_command::UpdateArgs),
+    /// Inspect or install the version-locked `forager` CLI onto user PATH.
+    #[command(name = "cli-path")]
+    CliPath(CliPathArgs),
+    /// Run the native low-RAM system tray keeper while Desktop hibernates.
+    TrayKeeper(tray_keeper::TrayKeeperArgs),
     Agents(sessions_command::AgentsArgs),
     Attach(sessions_command::AttachArgs),
     Schedule(sessions_command::ScheduleArgs),
@@ -79,6 +87,14 @@ enum Command {
     Local(kept_commands::KeptArgs),
     #[command(name = "commands-json", hide = true)]
     CommandsJson(commands_manifest::CommandsJsonArgs),
+}
+
+#[derive(Args)]
+struct CliPathArgs {
+    /// Action: `status` (default) or `install`.
+    action: Option<String>,
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -280,6 +296,8 @@ fn run(command: Option<Command>) -> Exit {
         Some(Command::Pipelines(args)) => pipelines_command::run(&args),
         Some(Command::Campaign(args)) => campaign_command::run(&args),
         Some(Command::Update(args)) => update_command::run(&args),
+        Some(Command::CliPath(args)) => cli_path_command(&args),
+        Some(Command::TrayKeeper(args)) => tray_keeper::run(&args),
         Some(Command::Agents(args)) => sessions_command::run_agents(&args),
         Some(Command::Attach(args)) => sessions_command::run_attach(&args),
         Some(Command::Schedule(args)) => sessions_command::run_schedule(&args),
@@ -315,8 +333,8 @@ fn terminal_ui() -> Exit {
 }
 
 fn shutdown(force: bool) -> Exit {
-    let library_stopped = Kernel::start()
-        .and_then(|mut kernel| kernel.call("forager.stop", json!({})))
+    let tray_keeper_stopped = tray_keeper::stop_if_running(force);
+    let library_stopped = AppClient::call_one_shot("forager.stop", json!({}))
         .is_ok_and(|res| res.is_ok());
     let daemon = match daemon::stop(force) {
         Ok(stopped) => stopped,
@@ -333,7 +351,8 @@ fn shutdown(force: bool) -> Exit {
                     "status": "shut down",
                     "library_stopped": library_stopped,
                     "daemon_stopped": daemon,
-                    "supervisor_stopped": supervisor
+                    "supervisor_stopped": supervisor,
+                    "tray_keeper_stopped": tray_keeper_stopped
                 })
             );
             Exit::Done
@@ -343,12 +362,10 @@ fn shutdown(force: bool) -> Exit {
 }
 
 fn doctor(args: &DoctorArgs) -> Exit {
-    let report = match Kernel::start().and_then(|mut kernel| {
-        kernel.call(
-            "doctor.run",
-            json!({"data_dir": args.data_dir, "fix": args.fix}),
-        )
-    }) {
+    let report = match AppClient::call_one_shot(
+        "doctor.run",
+        json!({"data_dir": args.data_dir, "fix": args.fix}),
+    ) {
         Err(error) => return fail(&Failure::new("needs_action", &error.to_string()), args.json),
         Ok(Err(failure)) => return fail(&failure, args.json),
         Ok(Ok(report)) => report,
@@ -585,12 +602,9 @@ fn follow(args: &StatusArgs) -> Exit {
             true,
         );
     }
-    let mut kernel = match Kernel::start() {
-        Ok(kernel) => kernel,
-        Err(error) => return fail(&Failure::new("needs_action", &error.to_string()), false),
-    };
+    let client = AppClient::person_local();
     loop {
-        match kernel.call("status", json!({"data_dir": args.data_dir})) {
+        match client.call_tool("status", json!({"data_dir": args.data_dir})) {
             Ok(Ok(value)) => println!("{}", status_line(&value)),
             Ok(Err(failure)) => return fail(&failure, false),
             Err(error) => return fail(&Failure::new("needs_action", &error.to_string()), false),
@@ -721,7 +735,7 @@ fn stop(args: &StopArgs) -> Exit {
 
 fn invoke(name: &str, args: Value, as_json: bool, line: fn(&Value) -> String) -> Exit {
     finish(
-        Kernel::start().and_then(|mut kernel| kernel.call(name, args)),
+        AppClient::call_one_shot(name, args),
         as_json,
         line,
     )
@@ -773,7 +787,11 @@ fn start_line(value: &Value) -> String {
             text(value, &["wallet"])
         ),
         "✓ register done · no invite code needed".to_owned(),
-        "✓ terms accepted · sharing off in this release".to_owned(),
+        if value["sharing"]["on"].as_bool() == Some(false) {
+            "✓ terms accepted · contributor stats sharing off (opt-out)".to_owned()
+        } else {
+            "✓ terms accepted · contributor stats sharing on (opt out any time in settings)".to_owned()
+        },
     ];
     if let Some(done) = value["data_download_progress"]["completed_bytes"].as_f64() {
         let total = value["data_download_progress"]["total_bytes"]
@@ -847,4 +865,40 @@ fn warning_line(warning: &Value) -> String {
 
 fn stop_line(value: &Value) -> String {
     format!("forager {}", text(value, &["status"]))
+}
+
+fn cli_path_command(args: &CliPathArgs) -> Exit {
+    let action = args.action.as_deref().unwrap_or("status");
+    let outcome = match action {
+        "status" => Ok(cli_path::status()),
+        "install" => cli_path::install().map_err(|msg| Failure::new("needs_action", &msg)),
+        other => Err(Failure::new(
+            "bad_input",
+            &format!("unknown cli-path action `{other}`; expected `status` or `install`"),
+        )),
+    };
+    match outcome {
+        Ok(st) => {
+            if args.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&st).unwrap_or_else(|_| "{}".to_owned())
+                );
+            } else {
+                println!(
+                    "forager cli-path: state={} link={} ready={} on_path={} version={}",
+                    st.state,
+                    st.link_path,
+                    st.ready,
+                    st.dir_on_path,
+                    st.installed_version.as_deref().unwrap_or("not installed")
+                );
+                if !st.dir_on_path {
+                    println!("hint: {}", st.shell_hint);
+                }
+            }
+            Exit::Done
+        }
+        Err(failure) => fail(&failure, args.json),
+    }
 }

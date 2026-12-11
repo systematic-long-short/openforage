@@ -9,16 +9,20 @@ use crate::view::{CANVAS, GREY, MUTED, PAPER, SAGE, WARN, spaced, text, wrap};
 use crate::{App, FirstRun};
 
 pub(crate) const TERMS_URL: &str = "https://openforage.ai/terms";
-const SIGNALS: &str = "Your agent searches for formulas over market data that predict price moves. Accepted signals are paid in USDC.";
+const SIGNALS: &str = "Your agent searches for formulas over market data that predict price moves. Useful and accepted signals are paid in USDC.";
 const MOVE_ON: &str = "You can move on now. It keeps downloading in the background, and if it stops, it carries on from where it was.";
-const NAMES: [(&str, &str); 4] = [
+const NAMES: [(&str, &str); 8] = [
+    ("chatgpt-plan", "ChatGPT Plus / Pro"),
+    ("claude-plan", "Claude Code Plan"),
+    ("gemini-plan", "Gemini CLI Plan"),
     ("openrouter", "OpenRouter"),
     ("anthropic", "Anthropic"),
     ("openai", "OpenAI"),
+    ("google", "Google Gemini API"),
     ("moonshot", "Moonshot (Kimi)"),
 ];
 const KEYS: [&str; 5] = [
-    "↑↓ space scroll   a accept   d decline   o open in a browser",
+    "↑↓ space scroll   enter / a accept   d decline   o open in a browser",
     "↑↓ choose   enter connect   s skip for now   esc back",
     "↑↓ choose   enter continue   esc back",
     "enter continue   esc back",
@@ -39,8 +43,8 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &App, run: &FirstRun) {
         terms(frame, view, run, inner);
     } else {
         let lines = match run.step {
-            2 => providers(view, run),
-            3 => wallet(view, run),
+            2 => providers(view, run, usize::from(inner.width)),
+            3 => wallet(view, run, usize::from(inner.width)),
             4 => data(view, usize::from(inner.width)),
             _ => mine(view, usize::from(inner.width)),
         };
@@ -172,7 +176,7 @@ fn name_of(id: &str) -> &str {
         .map_or(id, |(_, name)| name)
 }
 
-fn providers(view: &Value, run: &FirstRun) -> Vec<Line<'static>> {
+fn providers(view: &Value, run: &FirstRun, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![
         Line::raw(""),
         Line::styled(
@@ -211,7 +215,7 @@ fn providers(view: &Value, run: &FirstRun) -> Vec<Line<'static>> {
     }
     lines.push(quiet_line("Everything else in the live catalogue connects with forager connect <provider> in a terminal."));
     lines.push(Line::raw(""));
-    lines.extend(entry_line(run, "key"));
+    lines.extend(entry_line(run, "key", width));
     lines
 }
 
@@ -219,7 +223,7 @@ fn quiet_line(said: &str) -> Line<'static> {
     Line::styled(format!(" {said}"), Style::default().fg(MUTED))
 }
 
-fn entry_line(run: &FirstRun, what: &str) -> Vec<Line<'static>> {
+fn entry_line(run: &FirstRun, what: &str, width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     if run.typing {
         lines.push(Line::from(vec![
@@ -232,12 +236,17 @@ fn entry_line(run: &FirstRun, what: &str) -> Vec<Line<'static>> {
         ]));
     }
     if let Some(said) = run.busy.as_deref() {
-        lines.push(Line::styled(format!(" {said}"), Style::default().fg(WARN)));
+        for wrapped in wrap(said, width.saturating_sub(2).max(20)) {
+            lines.push(Line::styled(
+                format!(" {wrapped}"),
+                Style::default().fg(WARN),
+            ));
+        }
     }
     lines
 }
 
-fn wallet(view: &Value, run: &FirstRun) -> Vec<Line<'static>> {
+fn wallet(view: &Value, run: &FirstRun, width: usize) -> Vec<Line<'static>> {
     let options = [
         (
             "Create a new wallet for this agent",
@@ -276,7 +285,7 @@ fn wallet(view: &Value, run: &FirstRun) -> Vec<Line<'static>> {
         ]);
     }
     lines.push(Line::raw(""));
-    lines.extend(entry_line(run, "private key or the key file's path"));
+    lines.extend(entry_line(run, "private key or the key file's path", width));
     lines
 }
 
@@ -383,9 +392,11 @@ fn mine(view: &Value, width: usize) -> Vec<Line<'static>> {
     lines.push(fact("sandbox", "off", sandbox));
     lines.extend([
         Line::raw(""),
-        quiet_line(
-            "Nothing to set. Change any of it later in /settings. Sharing is off in this release.",
-        ),
+        quiet_line(if view["sharing"]["on"].as_bool() == Some(false) {
+            "Nothing to set. Change any of it later in /settings. Contributor stats sharing is off (opt-out)."
+        } else {
+            "Nothing to set. Change any of it later in /settings. Contributor stats sharing is on by default (opt out any time)."
+        }),
     ]);
     lines
 }

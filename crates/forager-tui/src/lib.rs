@@ -21,11 +21,12 @@ use std::io::{self, Stdout};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use forager_core::{Kernel, supervisor};
+use forager_app_core::ipc_client::AppClient;
+use forager_core::supervisor;
 use forager_types::Exit;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
@@ -37,6 +38,11 @@ use ratatui::crossterm::terminal::{
 use serde_json::{Value, json};
 
 pub(crate) const REFRESH: Duration = Duration::from_secs(5);
+
+fn warm_client() -> &'static AppClient {
+    static CLIENT: OnceLock<AppClient> = OnceLock::new();
+    CLIENT.get_or_init(AppClient::person_local)
+}
 const FIRST_RUN_SCREEN: u8 = 30;
 const DECLINED: &str =
     "You declined OpenForage's Terms and Conditions. Nothing runs and nothing is sent.";
@@ -51,161 +57,7 @@ const NO_OTHER_CHANGE: &str = "There is no other change that way.";
 const NOT_YET_SLASH: &str =
     "That slash command is not in this build yet; /help lists the ones that are.";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Agent {
-    Lead,
-    Signals,
-    Views,
-}
-
-impl Agent {
-    const fn index(self) -> u8 {
-        match self {
-            Self::Lead => 0,
-            Self::Signals => 1,
-            Self::Views => 2,
-        }
-    }
-
-    const fn next(self) -> Self {
-        match self {
-            Self::Lead => Self::Signals,
-            Self::Signals => Self::Views,
-            Self::Views => Self::Lead,
-        }
-    }
-
-    const fn previous(self) -> Self {
-        match self {
-            Self::Lead => Self::Views,
-            Self::Signals => Self::Lead,
-            Self::Views => Self::Signals,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Panel {
-    Help,
-    Playbook,
-    Threads,
-    Budget,
-    Settings,
-    Models,
-    Connect,
-    Agents,
-    Earnings,
-    Why,
-    Rules,
-    Supervisor,
-    Export,
-    Experiments,
-    Algorithms,
-    Pipelines,
-    Change,
-    Campaign,
-    Progress,
-    ThreadInspect,
-}
-
-impl Panel {
-    const fn index(self) -> u8 {
-        match self {
-            Self::Help => 10,
-            Self::Playbook => 11,
-            Self::Threads => 12,
-            Self::Budget => 13,
-            Self::Settings => 14,
-            Self::Models => 15,
-            Self::Connect => 16,
-            Self::Agents => 17,
-            Self::Earnings => 18,
-            Self::Why => 19,
-            Self::Rules => 20,
-            Self::Supervisor => 21,
-            Self::Export => 22,
-            Self::Experiments => 23,
-            Self::Algorithms => 24,
-            Self::Pipelines => 25,
-            Self::Change => 26,
-            Self::Campaign => 27,
-            Self::Progress => 28,
-            Self::ThreadInspect => 29,
-        }
-    }
-
-    pub(crate) const fn title(self) -> &'static str {
-        match self {
-            Self::Help => "help",
-            Self::Playbook => "/playbook",
-            Self::Threads => "search threads",
-            Self::Budget => "budget",
-            Self::Settings => "settings",
-            Self::Models => "models",
-            Self::Connect => "connect",
-            Self::Agents => "agents",
-            Self::Earnings => "earnings",
-            Self::Why => "why",
-            Self::Rules => "your rules",
-            Self::Supervisor => "supervisor",
-            Self::Export => "export the wallet key",
-            Self::Experiments => "experiments",
-            Self::Algorithms => "search algorithms",
-            Self::Pipelines => "views pipelines",
-            Self::Change => "playbook change",
-            Self::Campaign => "research campaign",
-            Self::Progress => "progress",
-            Self::ThreadInspect => "inspect thread",
-        }
-    }
-
-    pub(crate) const fn place(self) -> &'static str {
-        match self {
-            Self::Playbook => "~/.forager/playbook",
-            Self::Budget => "spend resets when the budget day starts",
-            Self::Settings => "a person only · not an MCP tool",
-            Self::Earnings => "the central ledger, through the library",
-            Self::Why => "every reason comes from the library's reason catalogue",
-            Self::Rules => "your files: only you edit them",
-            Self::Supervisor => "the agent cannot change this screen",
-            Self::Export => "person-only action",
-            Self::Experiments => "judged by the supervisor",
-            Self::Algorithms => "templates can be forked, never edited or retired",
-            Self::Progress => "a score, never money",
-            Self::ThreadInspect => "one thread's settings, funnel and experiments",
-            Self::Help
-            | Self::Threads
-            | Self::Models
-            | Self::Connect
-            | Self::Agents
-            | Self::Pipelines
-            | Self::Change
-            | Self::Campaign => "",
-        }
-    }
-
-    fn named(command: &str) -> Option<Self> {
-        match command {
-            "/help" => Some(Self::Help),
-            "/playbook" => Some(Self::Playbook),
-            "/threads" => Some(Self::Threads),
-            "/budget" => Some(Self::Budget),
-            "/settings" => Some(Self::Settings),
-            "/models" => Some(Self::Models),
-            "/connect" | "/login" => Some(Self::Connect),
-            "/agents" | "/miners" => Some(Self::Agents),
-            "/earnings" => Some(Self::Earnings),
-            "/rules" => Some(Self::Rules),
-            "/wallet export" => Some(Self::Export),
-            "/experiments" => Some(Self::Experiments),
-            "/algorithms" => Some(Self::Algorithms),
-            "/pipelines" => Some(Self::Pipelines),
-            "/campaign" => Some(Self::Campaign),
-            "/progress" => Some(Self::Progress),
-            _ => None,
-        }
-    }
-}
+pub(crate) use forager_app_core::{AgentSpace as Agent, PanelId as Panel};
 
 pub(crate) struct FirstRun {
     pub(crate) step: u8,
@@ -214,6 +66,8 @@ pub(crate) struct FirstRun {
     pub(crate) typing: bool,
     pub(crate) typed: String,
     pub(crate) busy: Option<String>,
+    pub(crate) legacy_settings_repair: bool,
+    pub(crate) pending_import_key: Option<String>,
 }
 
 impl FirstRun {
@@ -225,6 +79,8 @@ impl FirstRun {
             typing: false,
             typed: String::new(),
             busy: None,
+            legacy_settings_repair: false,
+            pending_import_key: None,
         }
     }
 
@@ -234,6 +90,8 @@ impl FirstRun {
         self.typing = false;
         self.typed.clear();
         self.busy = None;
+        self.legacy_settings_repair = false;
+        self.pending_import_key = None;
     }
 }
 
@@ -481,15 +339,12 @@ fn refresh_loop(
     shown: &AtomicU8,
     asked: &Mutex<Value>,
 ) {
-    let mut kernel = Kernel::start();
+    let client = AppClient::person_local();
     loop {
         let screen = shown.load(Ordering::Relaxed);
-        let note = match kernel.as_mut() {
-            Ok(kernel) => match kernel.call(read_name(screen), read_args(screen, asked)) {
-                Ok(Ok(value)) => Note::View(screen, value),
-                Ok(Err(failure)) => Note::Failed(failure.message),
-                Err(error) => Note::Failed(error.to_string()),
-            },
+        let note = match client.call_tool(read_name(screen), read_args(screen, asked)) {
+            Ok(Ok(value)) => Note::View(screen, value),
+            Ok(Err(failure)) => Note::Failed(failure.message),
             Err(error) => Note::Failed(error.to_string()),
         };
         if notes.send(note).is_err() || !wait(wanted, screen) {
@@ -595,7 +450,7 @@ fn open(app: &mut App, panel: Panel, wiring: &Wiring) {
 fn refresh_earnings(wiring: &Wiring) {
     let refresh = wiring.refresh.clone();
     thread::spawn(move || {
-        let _ = Kernel::start().and_then(|mut kernel| kernel.call("earnings.summary", json!({})));
+        let _ = warm_client().call_tool("earnings.summary", json!({}));
         let _ = refresh.send(());
     });
 }
@@ -614,7 +469,7 @@ fn export_enter(app: &mut App, wiring: &Wiring) {
     thread::spawn(move || {
         let args = json!({"path": typed, "last4": last4, "confirmed": true});
         let outcome =
-            match Kernel::start().and_then(|mut kernel| kernel.call("wallet.export", args)) {
+            match warm_client().call_tool("wallet.export", args) {
                 Ok(Ok(value)) => Ok(format!(
                     "Written to {} (owner-only). Keep it somewhere safe and offline.",
                     value["path"].as_str().unwrap_or("—")
@@ -631,7 +486,7 @@ fn dashboard_link(app: &mut App, wiring: &Wiring) {
     let notes = wiring.notes.clone();
     thread::spawn(move || {
         let outcome =
-            match Kernel::start().and_then(|mut kernel| kernel.call("dashboard.link", json!({}))) {
+            match warm_client().call_tool("dashboard.link", json!({})) {
                 Ok(Ok(value)) => Ok(linked(&value)),
                 Ok(Err(failure)) => Err(failure.message),
                 Err(error) => Err(error.to_string()),
@@ -815,16 +670,16 @@ fn run_item(app: &mut App, wiring: &Wiring) {
     let Some(item) = palette::found(&query).get(chosen).copied() else {
         return;
     };
-    match item.act {
-        palette::Act::Go(agent) => switch(app, agent, wiring),
-        palette::Act::Open(panel) => open(app, panel, wiring),
-        palette::Act::Slash(words) => {
-            words.clone_into(&mut app.input);
+    match item.action {
+        palette::Act::Go { agent } => switch(app, agent, wiring),
+        palette::Act::Open { panel } => open(app, panel, wiring),
+        palette::Act::Slash { command } => {
+            command.clone_into(&mut app.input);
             submit(app, wiring);
         }
-        palette::Act::Type(words) => {
+        palette::Act::Type { prefix } => {
             app.panel = None;
-            words.clone_into(&mut app.input);
+            prefix.clone_into(&mut app.input);
         }
         palette::Act::Leave => app.keys = Keys::Leaving,
     }
@@ -848,7 +703,7 @@ fn cycle_effort(app: &mut App, wiring: &Wiring) {
     app.notice = Some("Changing reasoning effort…".to_owned());
     let notes = wiring.notes.clone();
     thread::spawn(move || {
-        let outcome = match Kernel::start().and_then(|mut k| k.call("effort.cycle", json!({}))) {
+        let outcome = match warm_client().call_tool("effort.cycle", json!({})) {
             Ok(Ok(val)) => Ok(format!(
                 "Reasoning effort set to {}.",
                 val["reasoning_effort"].as_str().unwrap_or("medium")
@@ -871,7 +726,7 @@ fn bg_call(
     app.notice = Some(pending.to_owned());
     let notes = wiring.notes.clone();
     thread::spawn(move || {
-        let outcome = match Kernel::start().and_then(|mut k| k.call(tool, args)) {
+        let outcome = match warm_client().call_tool(tool, args) {
             Ok(Ok(val)) => Ok(format(&val)),
             Ok(Err(failure)) => Err(failure.message),
             Err(error) => Err(error.to_string()),
@@ -913,39 +768,38 @@ fn run_slash(app: &mut App, text: &str, wiring: &Wiring) {
     if run_session_slash(app, text, wiring) {
         return;
     }
-    if text == "/exit" || text == "/quit" {
-        app.keys = Keys::Leaving;
-    } else if text == "/dashboard" {
-        dashboard_link(app, wiring);
-    } else if text == "/playbook diff" {
-        ask_change(app, json!({}), wiring);
-    } else if let Some(rest) = text.strip_prefix("/playbook diff ") {
-        let parts: Vec<&str> = rest.split_whitespace().collect();
-        let args = match parts.as_slice() {
-            [miner, from, to] => json!({"miner": miner, "from": from, "to": to}),
-            [miner] => json!({"miner": miner}),
-            _ => json!({}),
-        };
-        ask_change(app, args, wiring);
-    } else if let Some(rest) = text.strip_prefix("/campaign ") {
-        campaign_screen::slash(app, rest.trim(), wiring);
-    } else if let Some(asked) = text.strip_prefix("/why") {
-        ask_why(app, asked.trim(), wiring);
-    } else if let Some(tid) = text.strip_prefix("/threads inspect ") {
-        *wiring.asked.lock().unwrap_or_else(PoisonError::into_inner) = json!({"id": tid.trim()});
-        open(app, Panel::ThreadInspect, wiring);
-    } else if let Some(topic) = text.strip_prefix("/help ") {
-        open(app, Panel::Help, wiring);
-        app.notice = Some(format!("Help topic: {}", topic.trim()));
-    } else if let Some(panel) = Panel::named(text) {
-        open(app, panel, wiring);
-    } else if let Some(panel) = tables::slash_panel(text) {
-        open(app, panel, wiring);
-        if !tables::slash(app, text, wiring) {
-            app.notice = Some(NOT_YET_SLASH.to_owned());
+    match forager_app_core::route_slash(text) {
+        forager_app_core::SlashRoute::Leave => app.keys = Keys::Leaving,
+        forager_app_core::SlashRoute::Dashboard => dashboard_link(app, wiring),
+        forager_app_core::SlashRoute::PlaybookDiff { args } => {
+            let payload = match args.as_slice() {
+                [miner, from, to] => json!({"miner": miner, "from": from, "to": to}),
+                [miner] => json!({"miner": miner}),
+                _ => json!({}),
+            };
+            ask_change(app, payload, wiring);
         }
-    } else {
-        app.notice = Some(NOT_YET_SLASH.to_owned());
+        forager_app_core::SlashRoute::Campaign { rest } => campaign_screen::slash(app, rest, wiring),
+        forager_app_core::SlashRoute::Why { query } => ask_why(app, query, wiring),
+        forager_app_core::SlashRoute::ThreadInspect { id } => {
+            *wiring.asked.lock().unwrap_or_else(PoisonError::into_inner) = json!({"id": id});
+            open(app, Panel::ThreadInspect, wiring);
+        }
+        forager_app_core::SlashRoute::HelpTopic { topic } => {
+            open(app, Panel::Help, wiring);
+            app.notice = Some(format!("Help topic: {topic}"));
+        }
+        forager_app_core::SlashRoute::OpenPanel(panel) => open(app, panel, wiring),
+        forager_app_core::SlashRoute::Unhandled => {
+            if let Some(panel) = tables::slash_panel(text) {
+                open(app, panel, wiring);
+                if !tables::slash(app, text, wiring) {
+                    app.notice = Some(NOT_YET_SLASH.to_owned());
+                }
+            } else {
+                app.notice = Some(NOT_YET_SLASH.to_owned());
+            }
+        }
     }
 }
 
@@ -1098,8 +952,7 @@ fn ask_and_wake(text: &str, effects: &str, notes: &Sender<Note>, turn: &Arc<Mute
 }
 
 fn ask(text: &str) -> Result<(), String> {
-    let mut kernel = Kernel::start().map_err(|error| error.to_string())?;
-    match kernel.call("lead.ask", json!({"text": text})) {
+    match warm_client().call_tool("lead.ask", json!({"text": text})) {
         Ok(Ok(_)) => Ok(()),
         Ok(Err(failure)) => Err(failure.message),
         Err(error) => Err(error.to_string()),
@@ -1151,10 +1004,31 @@ fn stepped(app: &mut App, outcome: Result<u8, String>, refresh: &Sender<()>) {
             app.first_run = None;
             let _ = refresh.send(());
         }
-        (Some(run), Ok(step)) => run.at(step),
-        (Some(run), Err(reason)) => run.busy = Some(reason),
+        (Some(run), Ok(step)) => {
+            run.at(step);
+            let _ = refresh.send(());
+        }
+        (Some(run), Err(reason)) => {
+            if run.step == 3 && is_legacy_settings_error(&reason) {
+                run.legacy_settings_repair = true;
+                run.busy = Some(format!(
+                    "{reason} — Press Enter to back up settings.yaml (.bak) and upgrade it automatically, then create your wallet."
+                ));
+            } else {
+                run.busy = Some(reason);
+            }
+            let _ = refresh.send(());
+        }
         (None, _) => {}
     }
+}
+
+fn is_legacy_settings_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("unknown settings key")
+        || lower.contains("missing required settings key")
+        || lower.contains("settings.yaml") && lower.contains("openforage init")
+        || lower.contains("legacy_settings")
 }
 
 fn first_key(app: &mut App, code: KeyCode, control: bool, wiring: &Wiring) {
@@ -1169,10 +1043,15 @@ fn first_key(app: &mut App, code: KeyCode, control: bool, wiring: &Wiring) {
         typing_key(app, code, wiring);
         return;
     }
+    let provider_max = app
+        .first_view
+        .as_ref()
+        .and_then(|view| view["providers"].as_array())
+        .map_or(3, |rows| rows.len().saturating_sub(1));
     match (run.step, code) {
         (1, _) => terms_key(app, code, wiring),
         (2 | 3, KeyCode::Up) => run.chosen = run.chosen.saturating_sub(1),
-        (2, KeyCode::Down) => run.chosen = (run.chosen + 1).min(3),
+        (2, KeyCode::Down) => run.chosen = (run.chosen + 1).min(provider_max),
         (3, KeyCode::Down) => run.chosen = 1,
         (2, KeyCode::Char('s')) => run.at(3),
         (2 | 3, KeyCode::Enter) => choose(app, wiring),
@@ -1197,7 +1076,7 @@ fn terms_key(app: &mut App, code: KeyCode, wiring: &Wiring) {
             app.farewell = Some(DECLINED.to_owned());
             app.keys = Keys::Leaving;
         }
-        KeyCode::Char('a') => accept_terms(app, wiring),
+        KeyCode::Enter | KeyCode::Char('a') => accept_terms(app, wiring),
         _ => {}
     }
 }
@@ -1226,19 +1105,45 @@ fn choose(app: &mut App, wiring: &Wiring) {
     };
     let view = app.first_view.as_ref();
     if run.step == 2 {
-        let ready =
-            view.and_then(|value| value["providers"][run.chosen]["ready"].as_bool()) == Some(true);
+        let row = view.and_then(|value| value["providers"].get(run.chosen));
+        let ready = row.and_then(|item| item["ready"].as_bool()) == Some(true);
+        let transport = row
+            .and_then(|item| item["transport"].as_str())
+            .unwrap_or("http_api");
         if ready {
             run.at(3);
+        } else if transport == "cli_plan" {
+            let id = row
+                .and_then(|item| item["id"].as_str())
+                .unwrap_or_default()
+                .to_owned();
+            begin(
+                app,
+                wiring,
+                "Checking native CLI sign-in status…",
+                move || check_cli_plan(&id),
+            );
         } else {
             run.typing = true;
         }
+        return;
+    }
+    if run.legacy_settings_repair {
+        run.legacy_settings_repair = false;
+        let pending = run.pending_import_key.clone();
+        begin(
+            app,
+            wiring,
+            "Backing up legacy settings.yaml (.bak), upgrading it, and creating your wallet…",
+            move || migrate_and_register(pending.as_deref()),
+        );
         return;
     }
     if run.chosen == 1 {
         run.typing = true;
         return;
     }
+    run.pending_import_key = None;
     begin(
         app,
         wiring,
@@ -1272,6 +1177,7 @@ fn typed_enter(app: &mut App, wiring: &Wiring) {
     let typed = std::mem::take(&mut run.typed);
     run.typing = false;
     if run.step == 3 {
+        run.pending_import_key = Some(typed.clone());
         begin(
             app,
             wiring,
@@ -1310,7 +1216,7 @@ fn begin(
 }
 
 pub(crate) fn tool(name: &str, args: Value) -> Result<Value, String> {
-    match Kernel::start().and_then(|mut kernel| kernel.call(name, args)) {
+    match warm_client().call_tool(name, args) {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(failure)) => Err(failure.message),
         Err(error) => Err(error.to_string()),
@@ -1320,6 +1226,35 @@ pub(crate) fn tool(name: &str, args: Value) -> Result<Value, String> {
 fn register(key: Option<&str>) -> Result<u8, String> {
     tool("first_run.register", json!({"key": key, "confirmed": true}))?;
     tool("first_run.download", json!({"confirmed": true})).map(|_| 4)
+}
+
+fn migrate_and_register(key: Option<&str>) -> Result<u8, String> {
+    tool("first_run.migrate_settings", json!({"confirmed": true}))?;
+    register(key)
+}
+
+fn check_cli_plan(id: &str) -> Result<u8, String> {
+    let Some(vendor) = forager_providers::cli_plan::CliVendor::from_provider_id(id) else {
+        return Err(format!("{id} is not a supported native CLI subscription plan."));
+    };
+    let status = forager_providers::cli_plan::probe_vendor(vendor);
+    if status.ready {
+        return Ok(3);
+    }
+    if !status.installed {
+        return Err(format!(
+            "{} CLI ({}) is not installed ({}).",
+            status.name,
+            vendor.binary_name(),
+            status.status,
+        ));
+    }
+    Err(format!(
+        "{} is not signed in yet ({}). Run `{}` in another terminal, then press Enter to continue.",
+        status.name,
+        status.status,
+        status.login_command.join(" "),
+    ))
 }
 
 fn start_all() -> Result<u8, String> {
@@ -1344,15 +1279,5 @@ fn connect_provider(id: &str, key: &str) -> Result<(), String> {
 }
 
 pub(crate) fn open_url(url: &str) {
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    let _ = Command::new(opener)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let _ = forager_app_core::open_url(url);
 }

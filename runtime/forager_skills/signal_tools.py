@@ -36,17 +36,9 @@ def signal_simulate(graph, market_id, era_number, signal_pool_name, named_univer
     if "metaparameters" in given:
         call_kwargs["metaparameters"] = given["metaparameters"]
     result = _library(lambda: fn(graph, **call_kwargs))
-    if isinstance(result, dict):
-        return {
-            "is_stats": result.get("is_stats", result.get("is_statistics", {})),
-            "is_pnl_mi": result.get("is_pnl_mi"),
-            "is_correlation": result.get("is_correlation"),
-        }
-    return {
-        "is_stats": getattr(result, "is_stats", getattr(result, "is_statistics", {})),
-        "is_pnl_mi": getattr(result, "is_pnl_mi", None),
-        "is_correlation": getattr(result, "is_correlation", None),
-    }
+    if callable(getattr(result, "result", None)):
+        result = _library(result.result)
+    return _simulation_payload(result)
 
 
 def strategy_simulate(graph, market_id, era_number, strategy_pool_name, referenced_signal_ids, named_universe=None, metaparameters=None, data_dir=None):
@@ -66,9 +58,10 @@ def strategy_simulate(graph, market_id, era_number, strategy_pool_name, referenc
     if "metaparameters" in given:
         call_kwargs["metaparameters"] = given["metaparameters"]
     result = _library(lambda: fn(graph, **call_kwargs))
-    if isinstance(result, dict):
-        return {"is_stats": result.get("is_stats", result.get("is_statistics", {})), "is_pnl_mi": result.get("is_pnl_mi")}
-    return {"is_stats": getattr(result, "is_stats", getattr(result, "is_statistics", {})), "is_pnl_mi": getattr(result, "is_pnl_mi", None)}
+    if callable(getattr(result, "result", None)):
+        result = _library(result.result)
+    payload = _simulation_payload(result)
+    return {"is_stats": payload["is_stats"], "is_pnl_mi": payload["is_pnl_mi"]}
 
 
 def strategy_submit(graph, market_id, era_number, strategy_pool_name, referenced_signal_ids, is_stats, is_pnl_mi, expression_elapsed_seconds, named_universe, metaparameters, idempotency_key, submission_id, submission_type="strategy", data_dir=None):
@@ -137,16 +130,48 @@ def _contract():
         raise needs_action(OLD_CONTRACT)
 
 
+STATUS_FIELDS = (
+    "submission_id",
+    "status",
+    "is_statistics",
+    "payment",
+    "rejection_reason",
+    "signal_pool_name",
+    "correlation",
+    "agent_correlation",
+    "pnl_marginal_improvement",
+    "agent_pnl_marginal_improvement",
+    "failure_reason",
+    "failure_detail",
+    "failure_message",
+    "market_id",
+    "era_number",
+)
+
+
+def _status_document(status):
+    if isinstance(status, dict):
+        return dict(status)
+    document = {name: getattr(status, name) for name in STATUS_FIELDS if hasattr(status, name)}
+    if document:
+        return document
+    raise needs_action("The library returned an unreadable submission status.")
+
+
 def signal_status(submission_id, market_id, era_number, data_dir=None):
     status = why._polled(submission_id, data_dir, set_up.NOT_SET_UP)
-    if not _ok(status.status_code):
-        raise _unread(submission_id, status)
-    document = status.body if isinstance(status.body, dict) else {}
+    code = getattr(status, "status_code", None)
+    if code is not None:
+        if not _ok(code):
+            raise _unread(submission_id, status)
+        document = status.body if isinstance(status.body, dict) else {}
+    else:
+        document = _status_document(status)
     asked = {"market_id": market_id, "era_number": era_number}
     wrong = [f"{part} {document[part]}" for part in asked if document.get(part) is not None and document[part] != asked[part]]
     if wrong:
         raise bad_input(f"signal.status: {submission_id} belongs to {' and '.join(wrong)}, not to the one asked")
-    return status.body
+    return document
 
 
 def _measured(graph):
@@ -239,15 +264,23 @@ def _batch_answer(result):
 
 
 def _answered(result):
-    if _ok(result.status_code):
+    code = getattr(result, "status_code", None)
+    if code is None:
+        submission_id = getattr(result, "submission_id", None)
+        if isinstance(submission_id, str) and submission_id:
+            return {"submission_id": submission_id}
+        if isinstance(result, dict):
+            return result
+        raise needs_action("The library returned an unreadable submission receipt.")
+    if _ok(code):
         return result.body
-    if result.status_code >= 500:
-        raise server_unavailable(f"The server answered HTTP {result.status_code}.")
+    if code >= 500:
+        raise server_unavailable(f"The server answered HTTP {code}.")
     if not result.error:
-        raise needs_action(f"The server refused the submission with HTTP {result.status_code} and gave no reason.")
+        raise needs_action(f"The server refused the submission with HTTP {code} and gave no reason.")
     body = result.body if isinstance(result.body, dict) else {}
     details = body.get("details") if isinstance(body.get("details"), dict) else body
-    return {**_why_shaped(result.error, details), "status_code": result.status_code, "detail": result.body}
+    return {**_why_shaped(result.error, details), "status_code": code, "detail": result.body}
 
 
 def _unread(submission_id, status):
@@ -271,3 +304,32 @@ def _module(name):
         return importlib.import_module(name)
     except ImportError:
         return None
+
+
+def _simulation_payload(result):
+    from collections.abc import Mapping
+    if isinstance(result, Mapping):
+        stats = result.get("submitted_stats_payload") or result.get("is_stats") or result.get("is_statistics") or {}
+        mi = result.get("is_pnl_mi")
+        if mi is None:
+            mi = result.get("pnl_marginal_improvement", result.get("agent_pnl_marginal_improvement"))
+        corr = result.get("is_correlation")
+        if corr is None:
+            corr = result.get("correlation", result.get("agent_correlation"))
+        return {"is_stats": dict(stats) if isinstance(stats, Mapping) else {}, "is_pnl_mi": mi, "is_correlation": corr}
+    stats = getattr(result, "submitted_stats_payload", None) or getattr(result, "is_stats", None) or getattr(result, "is_statistics", None) or {}
+    mi = getattr(result, "is_pnl_mi", None)
+    if mi is None:
+        mi = getattr(result, "pnl_marginal_improvement", None)
+    if mi is None:
+        mi = getattr(result, "agent_pnl_marginal_improvement", None)
+    corr = getattr(result, "is_correlation", None)
+    if corr is None:
+        corr = getattr(result, "correlation", None)
+    if corr is None:
+        corr = getattr(result, "agent_correlation", None)
+    return {
+        "is_stats": dict(stats) if isinstance(stats, Mapping) else {},
+        "is_pnl_mi": mi,
+        "is_correlation": corr,
+    }

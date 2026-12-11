@@ -18,7 +18,7 @@ def data_sync(data_dir=None):
     wallet.wallet_show(data_dir)
     if not running():
         subprocess.run([sys.executable, "-m", JOB, "--detach", str(found)], env=job_environment(), cwd=run_folder(), check=True, timeout=60, **QUIET)
-    return daemon.status(data_dir)["data_download_progress"]
+    return daemon._progress(daemon.library_payload(data_dir))
 
 
 def run_folder():

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Confirm person-only action</title>
+    <link rel="stylesheet" href="./confirm.css" />
+  </head>
+  <body>
+    <main class="confirm-shell" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h1 id="confirm-title">Confirm person-only action</h1>
+      <p id="confirm-message"></p>
+      <p class="confirm-detail">
+        Only a person at this keyboard can approve wallet export, budget limit changes, or supervisor decisions.
+      </p>
+      <div class="confirm-actions">
+        <button id="cancel-btn" type="button" class="btn" data-testid="confirm-modal-cancel">Cancel</button>
+        <button id="approve-btn" type="button" class="btn btn-primary" data-testid="confirm-modal-approve">Confirm</button>
+      </div>
+    </main>
+    <script src="./confirm.js"></script>
+  </body>
+</html>

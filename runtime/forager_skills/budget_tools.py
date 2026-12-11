@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import threading
 import time
 from functools import reduce
 from operator import add
@@ -15,9 +17,29 @@ LEDGER = "spend_ledger.jsonl"
 RAISE = "raising the owner cap needs a person at the terminal to confirm it: run `forager settings set budget.owner_cap_usd <amount>`"
 
 
+_REPORT_CACHE_LOCK = threading.Lock()
+_REPORT_CACHE = {}
+_REPORT_CACHE_TTL_S = 1.0
+
+
+def invalidate_report_cache():
+    with _REPORT_CACHE_LOCK:
+        _REPORT_CACHE.clear()
+
+
 def report():
+    home_key = str(settings.home())
+    if os.environ.get("FORAGER_NO_STATUS_CACHE") != "1":
+        now = time.monotonic()
+        with _REPORT_CACHE_LOCK:
+            cached = _REPORT_CACHE.get(home_key)
+            if cached is not None and (now - cached[0]) < _REPORT_CACHE_TTL_S:
+                return dict(cached[1])
     if supervisor.running():
-        return supervisor.call("budget.read")
+        res = supervisor.call("budget.read")
+        with _REPORT_CACHE_LOCK:
+            _REPORT_CACHE[home_key] = (time.monotonic(), dict(res))
+        return res
     values = settings.read()
     owner_cap = settings.owner_cap(values)
     started = day_start_ms(values)
@@ -60,8 +82,11 @@ def budget_set(agent, cap_usd):
     values.setdefault("budget", {}).setdefault("caps", {})[agent] = cap
     settings_tools._check_caps(values)
     if supervisor.running():
-        return supervisor.call("budget.set", {"agent": agent, "cap_usd": cap})
+        res = supervisor.call("budget.set", {"agent": agent, "cap_usd": cap})
+        invalidate_report_cache()
+        return res
     settings_tools.settings_set({f"budget.{agent}": repr(cap)})
+    invalidate_report_cache()
     return {"agent": agent, "cap_usd": cap}
 
 
@@ -69,6 +94,7 @@ def _set_owner(cap):
     if cap > settings.owner_cap(settings.read()):
         raise needs_action(RAISE)
     settings_tools.settings_set({"budget.owner_cap_usd": repr(cap)})
+    invalidate_report_cache()
     return {"agent": "owner", "cap_usd": cap}
 
 

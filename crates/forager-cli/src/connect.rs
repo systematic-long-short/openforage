@@ -2,11 +2,12 @@ use std::io::{BufRead, IsTerminal};
 use std::path::Path;
 
 use forager_core::supervisor::home;
+use forager_providers::cli_plan::{CliVendor, probe_all, probe_vendor, run_native_login};
 use forager_providers::{Catalog, ProviderEntry, ProviderError, key_for, store_key, verify};
 use forager_types::Failure;
 use serde_json::{Value, json};
 
-/// Connects one provider with a pasted key, or lists the connected providers.
+/// Connects one provider (native subscription CLI plan or API key), or lists connected providers.
 ///
 /// # Errors
 ///
@@ -19,16 +20,66 @@ pub fn connect(provider: Option<&str>) -> Result<Value, Failure> {
     let Some(id) = provider else {
         return Ok(connected(&catalog, &home));
     };
+    if let Some(vendor) = CliVendor::from_provider_id(id) {
+        return connect_cli_plan(vendor);
+    }
     let entry = catalog.providers.get(id).ok_or_else(|| {
         Failure::new(
             "bad_input",
-            &format!("{id} is not a provider in the catalogue"),
+            &format!(
+                "{id} is not a provider in the catalogue (try chatgpt-plan, claude-plan, gemini-plan, openrouter, anthropic, openai, google, or moonshot)"
+            ),
         )
     })?;
     let key = read_key(entry)?;
     verify(entry, &key).map_err(|error| provider_failure(&error))?;
     store(&home, &entry.id, &key)?;
-    Ok(json!({"status": "connected", "provider": entry.id, "models_available": entry.models.len()}))
+    Ok(json!({
+        "status": "connected",
+        "provider": entry.id,
+        "transport": "http_api",
+        "models_available": entry.models.len(),
+    }))
+}
+
+fn connect_cli_plan(vendor: CliVendor) -> Result<Value, Failure> {
+    let mut status = probe_vendor(vendor);
+    if !status.installed {
+        return Err(Failure::new(
+            "needs_action",
+            &format!(
+                "{} CLI ({}) is not installed on PATH ({}).",
+                vendor.display_name(),
+                vendor.binary_name(),
+                status.status,
+            ),
+        ));
+    }
+    if !status.ready && std::io::stdin().is_terminal() {
+        status = run_native_login(vendor).map_err(|error| provider_failure(&error))?;
+    }
+    if !status.ready {
+        return Err(Failure::new(
+            "needs_action",
+            &format!(
+                "{} is installed ({}) but not signed in ({}). Run `{}` in your terminal to sign in via the official vendor CLI.",
+                status.name,
+                status.binary_path.as_deref().unwrap_or(vendor.binary_name()),
+                status.status,
+                status.login_command.join(" "),
+            ),
+        ));
+    }
+    Ok(json!({
+        "status": "connected",
+        "provider": status.id,
+        "name": status.name,
+        "transport": "cli_plan",
+        "billing_mode": "subscription_plan",
+        "binary": status.binary_path,
+        "detail": status.status,
+        "models_available": status.models,
+    }))
 }
 
 fn connected(catalog: &Catalog, home: &Path) -> Value {
@@ -37,12 +88,35 @@ fn connected(catalog: &Catalog, home: &Path) -> Value {
         .values()
         .filter(|provider| provider.base_url().is_some())
         .collect();
-    let providers: Vec<Value> = reachable
+    let mut providers: Vec<Value> = reachable
         .iter()
         .filter(|provider| key_for(provider, home).is_ok())
-        .map(|provider| json!({"id": provider.id, "name": provider.name, "models_available": provider.models.len()}))
+        .map(|provider| {
+            json!({
+                "id": provider.id,
+                "name": provider.name,
+                "transport": "http_api",
+                "models_available": provider.models.len(),
+            })
+        })
         .collect();
-    json!({"connected": providers, "providers_available": reachable.len()})
+    let cli_plans = probe_all();
+    for plan in &cli_plans {
+        if plan.ready {
+            providers.push(json!({
+                "id": plan.id,
+                "name": plan.name,
+                "transport": "cli_plan",
+                "billing_mode": "subscription_plan",
+                "detail": plan.status,
+            }));
+        }
+    }
+    json!({
+        "connected": providers,
+        "cli_plans": cli_plans,
+        "providers_available": reachable.len() + cli_plans.len(),
+    })
 }
 
 fn read_key(entry: &ProviderEntry) -> Result<String, Failure> {

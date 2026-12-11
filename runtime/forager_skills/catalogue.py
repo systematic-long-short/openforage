@@ -353,6 +353,24 @@ ENTRIES = {
         "description": "Report one experiment: its plan, its progress, its result so far, its guards and its long run. With no id, the live one.",
         "input": {"type": "object", "properties": {"id": {"type": "string"}, "miner": MINER}, "additionalProperties": False},
     },
+    "experiment.evaluate": {
+        "effect": "local",
+        "description": "Evaluate paired arm A and arm B signal graphs through openforage.simulate_signal on synced era data and append measured (a, b, guards) rows to pairs.jsonl for the supervisor judge.",
+        "input": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "arm_a_graphs": {"type": "array", "items": {"type": "object"}, "minItems": 1},
+                "arm_b_graphs": {"type": "array", "items": {"type": "object"}, "minItems": 1},
+                "market_id": {"type": "integer", "minimum": 1},
+                "era_number": {"type": "integer", "minimum": 1},
+                "signal_pool_name": {"type": "string", "minLength": 1},
+                "named_universe": {"type": "string", "minLength": 1},
+            },
+            "required": ["id", "arm_a_graphs", "arm_b_graphs"],
+            "additionalProperties": False,
+        },
+    },
     "experiment.decide": {
         "effect": "local",
         "description": "Keep, revert or extend one experiment. The supervisor's judge decides by the keep rule: a keep needs the interval's low end above zero and no guard worse.",

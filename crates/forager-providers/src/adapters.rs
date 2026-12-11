@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -35,6 +35,8 @@ pub struct Usage {
 pub struct Completion {
     pub text: String,
     pub usage: Usage,
+    pub billing_mode: String,
+    pub latency_ms: u64,
 }
 
 /// Sends one model call to the request's provider.
@@ -43,14 +45,26 @@ pub struct Completion {
 ///
 /// A [`ProviderError`] when the provider has no adapter, cannot be reached, refuses the call, or answers without text or usage.
 pub fn complete(request: &Request<'_>) -> Result<Completion, ProviderError> {
+    if let Some(vendor) = request.provider.cli_vendor() {
+        return crate::cli_plan::complete_cli_plan(
+            vendor,
+            request.model,
+            request.system,
+            request.messages,
+        );
+    }
+    let started = Instant::now();
     let base = request
         .provider
         .base_url()
         .ok_or_else(|| ProviderError::NoAdapter(request.provider.id.clone()))?;
-    if request.provider.id == "anthropic" {
-        return anthropic(request, &base);
-    }
-    compatible(request, &base)
+    let mut done = if request.provider.id == "anthropic" {
+        anthropic(request, &base)?
+    } else {
+        compatible(request, &base)?
+    };
+    done.latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(done)
 }
 
 /// Checks a key with the provider before it is stored: an endpoint that needs the key must accept it.
@@ -60,6 +74,17 @@ pub fn complete(request: &Request<'_>) -> Result<Completion, ProviderError> {
 /// [`ProviderError::Refused`] when the provider refuses the key, [`ProviderError::Unreachable`] when it does not answer,
 /// and [`ProviderError::NoAdapter`] when the agent cannot reach the provider.
 pub fn verify(provider: &ProviderEntry, key: &str) -> Result<(), ProviderError> {
+    if let Some(vendor) = provider.cli_vendor() {
+        let status = crate::cli_plan::probe_vendor(vendor);
+        return if status.ready {
+            Ok(())
+        } else {
+            Err(ProviderError::CliNotReady {
+                provider: provider.id.clone(),
+                message: status.status,
+            })
+        };
+    }
     let base = provider
         .base_url()
         .ok_or_else(|| ProviderError::NoAdapter(provider.id.clone()))?;
@@ -108,7 +133,12 @@ fn anthropic(request: &Request<'_>, base: &str) -> Result<Completion, ProviderEr
         })
         .ok_or_else(|| ProviderError::Unreadable("no content".to_owned()))?;
     let usage = usage(&answer["usage"], "input_tokens", "output_tokens")?;
-    Ok(Completion { text, usage })
+    Ok(Completion {
+        text,
+        usage,
+        billing_mode: "api_key".to_owned(),
+        latency_ms: 0,
+    })
 }
 
 fn compatible(request: &Request<'_>, base: &str) -> Result<Completion, ProviderError> {
@@ -131,7 +161,12 @@ fn compatible(request: &Request<'_>, base: &str) -> Result<Completion, ProviderE
         .ok_or_else(|| ProviderError::Unreadable("no message content".to_owned()))?
         .to_owned();
     let usage = usage(&answer["usage"], "prompt_tokens", "completion_tokens")?;
-    Ok(Completion { text, usage })
+    Ok(Completion {
+        text,
+        usage,
+        billing_mode: "api_key".to_owned(),
+        latency_ms: 0,
+    })
 }
 
 fn usage(value: &Value, input: &str, output: &str) -> Result<Usage, ProviderError> {

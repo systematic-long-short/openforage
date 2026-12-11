@@ -1,0 +1,58 @@
+appId: ai.openforage.forager
+productName: Forager
+copyright: Copyright OpenForage
+asar: true
+asarUnpack: []
+directories:
+  output: release
+  buildResources: build
+files:
+  - app-out/**/*
+  - package.json
+extraResources:
+  - from: resources/bin
+    to: bin
+    filter:
+      - "**/*"
+  - from: resources/meta/commands.json
+    to: commands.json
+  - from: resources/meta/tools.json
+    to: tools.json
+  - from: ../runtime
+    to: runtime
+    filter:
+      - "**/*"
+      - "!**/__pycache__/**"
+      - "!**/*.pyc"
+      - "!**/*.egg-info/**"
+  - from: ../legal
+    to: legal
+    filter:
+      - "**/*"
+afterPack: ./scripts/apply-fuses.mjs
+afterSign: ./scripts/notarize.mjs
+mac:
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - dmg
+    - zip
+linux:
+  executableName: forager-desktop
+  category: Development
+  target:
+    - AppImage
+    - tar.gz
+win:
+  target:
+    - nsis
+    - zip
+  signAndEditExecutable: true
+  signtoolOptions:
+    publisherName:
+      - OpenForage
+    rfc3161TimeStampServer: http://timestamp.acs.microsoft.com

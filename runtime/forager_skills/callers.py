@@ -32,6 +32,7 @@ ONLY = {
     "playbook.propose": ("signals", "views"),
     "experiment.start": ("signals", "views"),
     "experiment.decide": ("signals", "views"),
+    "experiment.evaluate": ("signals", "views"),
     "algorithm.list": LIBRARY_READERS,
     "algorithm.inspect": LIBRARY_READERS,
     "algorithm.create": ("signals",),

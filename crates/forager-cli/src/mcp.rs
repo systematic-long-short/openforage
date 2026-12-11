@@ -27,13 +27,23 @@ pub fn serve() -> Exit {
         kernel,
         names: BTreeMap::new(),
     };
+    let mut input = std::io::stdin().lock();
     let mut output = std::io::stdout().lock();
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else {
+    let mut raw = Vec::new();
+    loop {
+        raw.clear();
+        let Ok(n) = input.read_until(b'\n', &mut raw) else {
             break;
         };
-        let Some(reply) = server.answer(&line) else {
-            continue;
+        if n == 0 {
+            break;
+        }
+        let reply = match std::str::from_utf8(&raw) {
+            Ok(line) => match server.answer(line) {
+                Some(reply) => reply,
+                None => continue,
+            },
+            Err(_) => error(&Value::Null, PARSE_ERROR, "the message is not valid UTF-8"),
         };
         if writeln!(output, "{reply}")
             .and_then(|()| output.flush())

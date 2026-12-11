@@ -6,6 +6,10 @@ use std::path::Path;
 use forager_core::fs_util::open_owner_only_append;
 use serde::{Deserialize, Serialize};
 
+fn default_billing_mode() -> String {
+    "api_key".to_owned()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Entry {
     pub(crate) at_ms: i64,
@@ -14,6 +18,10 @@ pub(crate) struct Entry {
     pub(crate) input_tokens: u64,
     pub(crate) output_tokens: u64,
     pub(crate) cost_usd: f64,
+    #[serde(default = "default_billing_mode")]
+    pub(crate) billing_mode: String,
+    #[serde(default)]
+    pub(crate) latency_ms: u64,
 }
 
 pub(crate) struct Ledger {

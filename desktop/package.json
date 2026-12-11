@@ -1,0 +1,43 @@
+{
+  "name": "forager-desktop",
+  "productName": "Forager",
+  "version": "1.1.0",
+  "description": "OpenForage Forager Desktop \u2014 hardened cockpit over the shared Rust Forager engine",
+  "main": "app-out/main/index.js",
+  "private": true,
+  "scripts": {
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build",
+    "build": "pnpm run build:main && pnpm run build:renderer",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "pack:linux-dir": "pnpm run stage:sidecars && pnpm run build && electron-builder --linux dir --config electron-builder.yml",
+    "dist:linux": "pnpm run stage:sidecars && pnpm run build && electron-builder --linux AppImage tar.gz --config electron-builder.yml",
+    "dist:mac": "pnpm run stage:sidecars && pnpm run build && electron-builder --mac dmg zip --config electron-builder.yml",
+    "dist:win": "pnpm run stage:sidecars && pnpm run build && electron-builder --win nsis zip --config electron-builder.yml",
+    "stage:sidecars": "node scripts/stage-sidecars.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@electron/fuses": "^1.8.0",
+    "@electron/notarize": "^2.5.0",
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild",
+      "electron-winstaller"
+    ]
+  }
+}

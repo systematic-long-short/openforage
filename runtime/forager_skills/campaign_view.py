@@ -1,9 +1,9 @@
+import json
+
 from forager_skills import campaign_records as records
 from forager_skills import campaign_tools, experiment_tools, experiment_view
 
 NONE_OPENED = "No research campaign has been opened on this machine. The Signals miner opens one with campaign.open, and you can with /campaign new <objective>."
-NOT_READ = "The baseline, the counts and the server results come from the search engine and the library's submission records. This version runs no search engine and reads no submission records, so each shows —."
-NO_TRIAL = "No trial yet: a campaign's trials are its experiments, and experiment.start is not in this version."
 OWNERS = {"signals": "Signals", "mcp": "an outside agent over MCP"}
 DASH = "—"
 
@@ -17,20 +17,47 @@ def campaign_view():
     held_by = records.opening(campaign_id)["ownership"]["owner_session_identity"]
     protocol = records.rows(campaign_id, records.PROTOCOL)
     trials = [_trial(row) for row in reversed(experiment_tools.records()) if row.get("campaign") == campaign_id]
+    live = records.live_engine_snapshot()
+    subs = records.live_submissions()
+    baseline_path = records.root() / campaign_id / "baseline.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else None
+    completed_val = live.get("completed_evaluations")
+    completed_str = "unavailable" if completed_val is None else f"{int(completed_val):,}"
+    base_val = baseline.get("observed_completed") if isinstance(baseline, dict) else completed_val
+    base_str = "unavailable" if base_val is None else f"{int(base_val):,} of {campaign_tools.TARGET:,}"
+    th_run = "unavailable" if live.get("threads_running") is None else str(live.get("threads_running"))
+    th_tot = "unavailable" if live.get("threads_total") is None else str(live.get("threads_total"))
+    base_th = baseline.get("threads_total") if isinstance(baseline, dict) else live.get("threads_total")
+    sub_str = (
+        f"unavailable ({subs.get('error')})"
+        if subs.get("source") != "live"
+        else f"{subs.get('submitted')} · {subs.get('accepted')} · {subs.get('rejected')}"
+    )
     shown = {
         "id": campaign_id,
         "state": status["state"],
         "chain": list(records.ACTIVE),
         "top": [f"era {status['era']['era_number']}", f"owner {OWNERS.get(held_by, held_by)}", status["objective"]],
-        "baseline": [["kind", DASH], ["completed", f"{DASH} of 100,000"], ["template", DASH]],
+        "baseline": [
+            ["kind", "frozen" if baseline else live.get("availability", "unavailable")],
+            ["completed", base_str],
+            ["threads", "unavailable" if base_th is None else str(base_th)],
+        ],
         "protocol": _protocol(protocol[-1]) if protocol else [["preregistered", "not yet"], ["primary metric", DASH], ["seeds", DASH], ["allocation", DASH]],
-        "progress": [["completed", DASH], ["in flight · failed", f"{DASH} · {DASH}"], ["stages", _stages(status["stages"])]],
-        "server": [["sent · accepted · rejected", f"{DASH} · {DASH} · {DASH}"], ["pending · ambiguous", f"{DASH} · {DASH}"], ["received through", DASH]],
-        "not_read": NOT_READ,
+        "progress": [
+            ["completed", completed_str],
+            ["running · total threads", f"{th_run} · {th_tot}"],
+            ["stages", _stages(status["stages"])],
+        ],
+        "server": [
+            ["submitted · accepted · rejected", sub_str],
+            ["pending", "unavailable" if subs.get("pending") is None else str(subs.get("pending"))],
+            ["fencing token", str(records.opening(campaign_id)["ownership"].get("fencing_token", 1))],
+        ],
         "trials": trials,
-        "foot": f"{campaign_id} · {status['state']} · {DASH} completed",
+        "foot": f"{campaign_id} · {status['state']} · {completed_str} completed",
     }
-    return shown if trials else {**shown, "no_trial": NO_TRIAL}
+    return shown
 
 
 def _protocol(row):

@@ -1,5 +1,6 @@
 from forager_skills import file_lock as fcntl
 import json
+import math
 from datetime import datetime, timezone
 
 from forager_runtime import supervisor
@@ -317,3 +318,224 @@ def experiment_decide(id, decision, reason, sample=None):
     if not supervisor.running():
         raise needs_action(NO_JUDGE)
     return supervisor.call("experiment.decide", {"id": id, "decision": decision, "reason": reason, "sample": sample})
+
+
+def _extract_finite_float(mapping, keys):
+    if not isinstance(mapping, dict):
+        return None
+    for key in keys:
+        val = mapping.get(key)
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+            return float(val)
+    return None
+
+
+def _flatten_is_stats(stats):
+    if not isinstance(stats, dict):
+        return {}
+    flat = dict(stats)
+    values = stats.get("values")
+    if isinstance(values, dict):
+        views = values.get("views")
+        if isinstance(views, dict):
+            base = views.get("base")
+            if isinstance(base, dict):
+                pnl = base.get("pnl")
+                if isinstance(pnl, dict):
+                    gross = pnl.get("gross")
+                    if isinstance(gross, dict):
+                        none_pnl = gross.get("none")
+                        if isinstance(none_pnl, dict):
+                            flat.update(none_pnl)
+                weights = base.get("weights")
+                if isinstance(weights, dict):
+                    flat.update(weights)
+    return flat
+
+
+def _score_from_sim(sim, label):
+    if not isinstance(sim, dict):
+        raise needs_action(f"experiment.evaluate: {label} simulation returned no payload")
+    flat = _flatten_is_stats(sim.get("is_stats"))
+    score = _extract_finite_float(
+        flat,
+        ("sharpe_minute_annualised", "sharpe_day_annualised", "sharpe_annualised", "annualized_sharpe", "sharpe", "is_sharpe"),
+    )
+    if score is None:
+        detail = sim.get("detail") or sim.get("reason") or "missing finite sharpe in is_stats"
+        raise needs_action(f"experiment.evaluate: {label} simulation produced no finite Sharpe ({detail})")
+    return score
+
+
+def _pass_share_from_sim(sim, thresholds):
+    flat = _flatten_is_stats(sim.get("is_stats") if isinstance(sim, dict) else None)
+    if not flat:
+        return 0.0
+    checks = []
+    eff_thresholds = thresholds if (isinstance(thresholds, dict) and thresholds) else {
+        "sharpe_minute_annualised": 2.0,
+        "max_weight": 0.1,
+        "turnover_minute": 0.006944,
+        "delta_exposure": 0.05,
+        "abs_weight_sum_mean": 0.5,
+    }
+    checks_spec = (
+        (("sharpe_minute_annualised", "sharpe"), ("min_sharpe", "sharpe_minute_annualised", "min_sharpe_minute_annualised"), "ge"),
+        (("max_weight",), ("max_weight",), "le"),
+        (("turnover_minute", "turnover"), ("max_turnover_minute", "turnover_minute", "max_turnover"), "le"),
+        (("delta_exposure",), ("max_delta_exposure", "delta_exposure"), "le"),
+        (("abs_weight_sum_mean",), ("min_abs_weight_sum_mean", "abs_weight_sum_mean"), "ge"),
+    )
+    for stat_keys, thresh_keys, op in checks_spec:
+        actual = _extract_finite_float(flat, stat_keys)
+        limit = _extract_finite_float(eff_thresholds, thresh_keys)
+        if actual is not None and limit is not None:
+            checks.append(actual >= limit if op == "ge" else actual <= limit)
+    if checks:
+        return round(sum(1 for ok in checks if ok) / len(checks), 6)
+    explicit = flat.get("passed")
+    if isinstance(explicit, bool):
+        return 1.0 if explicit else 0.0
+    score = _extract_finite_float(flat, ("sharpe_minute_annualised", "sharpe"))
+    return 1.0 if (score is not None and score > 0.0) else 0.0
+
+
+def _corr_from_sim(sim):
+    corr = sim.get("is_correlation") if isinstance(sim, dict) else None
+    if isinstance(corr, (int, float)) and not isinstance(corr, bool) and math.isfinite(float(corr)):
+        return abs(float(corr))
+    if isinstance(corr, dict):
+        direct = _extract_finite_float(corr, ("max_abs_correlation", "max_correlation", "abs_correlation", "correlation", "value"))
+        if direct is not None:
+            return abs(direct)
+        nested = corr.get("correlations") or corr.get("peers")
+        if isinstance(nested, dict):
+            vals = [abs(float(v)) for v in nested.values() if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+            if vals:
+                return max(vals)
+        if isinstance(nested, list):
+            vals = []
+            for item in nested:
+                if isinstance(item, (int, float)) and not isinstance(item, bool) and math.isfinite(float(item)):
+                    vals.append(abs(float(item)))
+                elif isinstance(item, dict):
+                    v = _extract_finite_float(item, ("correlation", "abs_correlation", "value"))
+                    if v is not None:
+                        vals.append(abs(v))
+            if vals:
+                return max(vals)
+    return 0.0
+
+
+def _resolve_eval_context(market_id, era_number, signal_pool_name, data_dir):
+    mid, eno = market_id, era_number
+    if mid is None or eno is None:
+        cur = era_reads.era_current(data_dir)
+        if mid is None:
+            mid = cur.get("market_id")
+        if eno is None:
+            eno = cur.get("era_number")
+    rules = era_reads.era_rules(data_dir=data_dir)
+    pool = signal_pool_name
+    if not pool:
+        pools = rules.get("pools") or rules.get("signal_pools") or []
+        if isinstance(pools, list) and pools:
+            first = pools[0]
+            pool = first.get("name") if isinstance(first, dict) else str(first)
+        elif isinstance(pools, dict) and pools:
+            pool = next(iter(pools.keys()))
+    if not pool:
+        raise bad_input("experiment.evaluate: signal_pool_name is required when era rules list no signal pool")
+    thresholds = rules.get("signal_is_thresholds") or (rules.get("thresholds") if isinstance(rules.get("thresholds"), dict) else {})
+    return int(mid), int(eno), str(pool), thresholds if isinstance(thresholds, dict) else {}
+
+
+def experiment_evaluate(
+    id,
+    arm_a_graphs,
+    arm_b_graphs,
+    market_id=None,
+    era_number=None,
+    signal_pool_name=None,
+    named_universe=None,
+    data_dir=None,
+):
+    if not isinstance(id, str) or not id.strip():
+        raise bad_input("experiment.evaluate: id must be a non-empty experiment id")
+    if not isinstance(arm_a_graphs, list) or not arm_a_graphs or not all(isinstance(g, dict) for g in arm_a_graphs):
+        raise bad_input("experiment.evaluate: arm_a_graphs must be a non-empty list of signal graph objects")
+    if not isinstance(arm_b_graphs, list) or not arm_b_graphs or not all(isinstance(g, dict) for g in arm_b_graphs):
+        raise bad_input("experiment.evaluate: arm_b_graphs must be a non-empty list of signal graph objects")
+    if len(arm_a_graphs) != len(arm_b_graphs):
+        raise bad_input("experiment.evaluate: arm_a_graphs and arm_b_graphs must have the same length")
+    row = _named(records(), id, None)
+    if row.get("state") not in LIVE:
+        raise bad_input(f"experiment.evaluate: {id} is {row.get('state')}, not live")
+
+    from forager_skills import signal_tools
+
+    mid, eno, pool, thresholds = _resolve_eval_context(market_id, era_number, signal_pool_name, data_dir)
+    measured_rows = []
+    for idx, (graph_a, graph_b) in enumerate(zip(arm_a_graphs, arm_b_graphs)):
+        sim_a = signal_tools.signal_simulate(
+            graph_a,
+            market_id=mid,
+            era_number=eno,
+            signal_pool_name=pool,
+            named_universe=named_universe,
+            include_correlation=True,
+            include_mi=True,
+            data_dir=data_dir,
+        )
+        sim_b = signal_tools.signal_simulate(
+            graph_b,
+            market_id=mid,
+            era_number=eno,
+            signal_pool_name=pool,
+            named_universe=named_universe,
+            include_correlation=True,
+            include_mi=True,
+            data_dir=data_dir,
+        )
+        score_a = _score_from_sim(sim_a, f"arm A pair {idx + 1}")
+        score_b = _score_from_sim(sim_b, f"arm B pair {idx + 1}")
+        pass_a = _pass_share_from_sim(sim_a, thresholds)
+        pass_b = _pass_share_from_sim(sim_b, thresholds)
+        corr_a = _corr_from_sim(sim_a)
+        corr_b = _corr_from_sim(sim_b)
+        measured_rows.append(
+            {
+                "a": score_a,
+                "b": score_b,
+                "guards": {
+                    "local_check_pass_share": [pass_a, pass_b],
+                    "own_correlation": [corr_a, corr_b],
+                },
+                "evaluated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "source": "signal.simulate",
+            }
+        )
+
+    exp_dir = playbook._root() / "experiments" / id
+    exp_dir.mkdir(parents=True, exist_ok=True)
+    pairs_path = exp_dir / "pairs.jsonl"
+    lock_path = playbook._root() / LOCK
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle, fcntl.LOCK_EX)
+        try:
+            with pairs_path.open("a", encoding="utf-8") as out:
+                for item in measured_rows:
+                    out.write(json.dumps(item, sort_keys=True) + "\n")
+                out.flush()
+        finally:
+            fcntl.flock(lock_handle, fcntl.LOCK_UN)
+
+    progress = supervisor.call("experiment.progress", {"id": id}) if supervisor.running() else None
+    return {
+        "id": id,
+        "pairs_added": len(measured_rows),
+        "total_pairs": progress.get("pairs") if isinstance(progress, dict) else len(measured_rows),
+        "effect": progress.get("effect") if isinstance(progress, dict) else None,
+        "guards": progress.get("guards") if isinstance(progress, dict) else None,
+        "measurements": measured_rows,
+    }

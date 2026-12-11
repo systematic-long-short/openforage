@@ -1,3 +1,4 @@
+use forager_app_core::{PaletteItem, filter_palette};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -5,168 +6,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
 use crate::view::{GREY, MUTED, PAPER, SAGE, SURFACE, spaced};
-use crate::{Agent, Panel};
 
-#[derive(Clone, Copy)]
-pub(crate) enum Act {
-    Go(Agent),
-    Open(Panel),
-    Type(&'static str),
-    Slash(&'static str),
-    Leave,
-}
+pub(crate) use forager_app_core::PaletteAct as Act;
 
-pub(crate) struct Item {
-    pub(crate) group: &'static str,
-    pub(crate) label: &'static str,
-    pub(crate) hint: &'static str,
-    pub(crate) act: Act,
-}
-
-const fn item(group: &'static str, label: &'static str, hint: &'static str, act: Act) -> Item {
-    Item {
-        group,
-        label,
-        hint,
-        act,
-    }
-}
-
-pub(crate) const ITEMS: [Item; 26] = [
-    item("Agents", "Go to Lead", "tab", Act::Go(Agent::Lead)),
-    item("Agents", "Go to Signals", "", Act::Go(Agent::Signals)),
-    item("Agents", "Go to Views", "", Act::Go(Agent::Views)),
-    item(
-        "Agents",
-        "Agents tree",
-        "ctrl+x l",
-        Act::Open(Panel::Agents),
-    ),
-    item(
-        "Threads",
-        "Show search threads",
-        "/threads",
-        Act::Open(Panel::Threads),
-    ),
-    item(
-        "Threads",
-        "Inspect one thread…",
-        "/threads inspect <id>",
-        Act::Type("/threads inspect "),
-    ),
-    item(
-        "Algorithms",
-        "Show search algorithms",
-        "/algorithms",
-        Act::Open(Panel::Algorithms),
-    ),
-    item(
-        "Pipelines",
-        "Show the views pipelines",
-        "/pipelines",
-        Act::Open(Panel::Pipelines),
-    ),
-    item(
-        "Experiments",
-        "Show experiments",
-        "/experiments",
-        Act::Open(Panel::Experiments),
-    ),
-    item(
-        "Experiments",
-        "Research campaigns",
-        "/campaign",
-        Act::Open(Panel::Campaign),
-    ),
-    item(
-        "Earnings",
-        "Show earnings",
-        "/earnings",
-        Act::Open(Panel::Earnings),
-    ),
-    item(
-        "Progress",
-        "Signals progress",
-        "/progress",
-        Act::Open(Panel::Progress),
-    ),
-    item("Progress", "Views progress", "", Act::Go(Agent::Views)),
-    item(
-        "Playbook",
-        "Show both playbooks",
-        "/playbook",
-        Act::Open(Panel::Playbook),
-    ),
-    item(
-        "Playbook",
-        "Latest Signals change, in full",
-        "/playbook diff",
-        Act::Slash("/playbook diff"),
-    ),
-    item(
-        "Models",
-        "Models per agent",
-        "/models",
-        Act::Open(Panel::Models),
-    ),
-    item(
-        "Models",
-        "Connect a provider",
-        "/connect",
-        Act::Open(Panel::Connect),
-    ),
-    item(
-        "Wallet",
-        "Open your dashboard",
-        "/dashboard",
-        Act::Slash("/dashboard"),
-    ),
-    item(
-        "Wallet",
-        "Export the wallet key",
-        "/wallet export",
-        Act::Open(Panel::Export),
-    ),
-    item(
-        "Settings",
-        "Settings",
-        "/settings",
-        Act::Open(Panel::Settings),
-    ),
-    item("Settings", "Budget", "/budget", Act::Open(Panel::Budget)),
-    item(
-        "Rules",
-        "Your rules and skills",
-        "/rules",
-        Act::Open(Panel::Rules),
-    ),
-    item("Help", "Help and keys", "/help", Act::Open(Panel::Help)),
-    item(
-        "Help",
-        "Why was a submission not accepted?",
-        "/why <id>",
-        Act::Type("/why "),
-    ),
-    item(
-        "Supervisor",
-        "Open the supervisor",
-        "ctrl+\\",
-        Act::Open(Panel::Supervisor),
-    ),
-    item("Exit", "Close the terminal UI", "/exit", Act::Leave),
-];
 const GROUPS: &str = "groups: Miners · Threads · Algorithms · Pipelines · Experiments · Earnings · Playbook · Models · Wallet · Settings · Rules · Help";
 
-pub(crate) fn found(query: &str) -> Vec<&'static Item> {
-    let wanted = query.to_lowercase();
-    ITEMS
-        .iter()
-        .filter(|item| {
-            [item.group, item.label, item.hint]
-                .iter()
-                .any(|said| said.to_lowercase().contains(&wanted))
-        })
-        .collect()
+pub(crate) fn found(query: &str) -> Vec<&'static PaletteItem> {
+    filter_palette(query)
 }
 
 pub(crate) fn draw(frame: &mut Frame<'_>, query: &str, chosen: usize) {
@@ -186,7 +32,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, query: &str, chosen: usize) {
     frame.render_widget(Clear, place);
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(MUTED))
+        .border_style(Style::default().fg(SAGE))
         .style(Style::default().bg(SURFACE));
     let inner = block.inner(place);
     frame.render_widget(block, place);
@@ -225,7 +71,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, query: &str, chosen: usize) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn row(item: &Item, chosen: bool, width: u16) -> Line<'static> {
+fn row(item: &PaletteItem, chosen: bool, width: u16) -> Line<'static> {
     let mut label = Style::default().fg(PAPER);
     if chosen {
         label = label.add_modifier(Modifier::REVERSED);

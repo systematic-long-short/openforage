@@ -5,7 +5,7 @@ import os
 from forager_skills import settings
 from forager_skills.errors import bad_input, needs_action
 
-RELEASE = "1.0.0"
+RELEASE = "1.1.0"
 SYSTEM_MEMORY_GB = 4
 STARTING_AGENTS = {
     "llm_parallel": 4,
@@ -27,7 +27,7 @@ def settings_read():
     caps = {**settings.agent_caps(chosen, owner_cap), **budget.get("caps", {})}
     caps = {agent: float(caps.get(agent, 0.0)) for agent in ("lead", "signals", "views")}
     sharing_cfg = values.get("sharing", {})
-    sharing_on = bool(sharing_cfg.get("on", False))
+    sharing_on = bool(sharing_cfg.get("on", True))
     return {
         "miners": chosen,
         "views_prepare": bool(values.get("views_prepare", False)),
@@ -89,15 +89,39 @@ def _self_edit(values, key, text, _confirmed):
     values["self_edit"] = val
 
 
+def _sync_library_sharing_opt_out(enable):
+    import pathlib, re
+    env_path = os.environ.get("OPENFORAGE_SETTINGS_PATH")
+    cfg = pathlib.Path(env_path).expanduser() if env_path else (pathlib.Path.home() / ".openforage" / "settings.yaml")
+    if not cfg.is_file():
+        return
+    try:
+        raw = cfg.read_text(encoding="utf-8")
+    except OSError:
+        return
+    opt_out_str = "false" if enable else "true"
+    pattern = re.compile(r"^contributor_stats_upload_opt_out\s*:.*$", re.MULTILINE)
+    if pattern.search(raw):
+        updated = pattern.sub(f"contributor_stats_upload_opt_out: {opt_out_str}", raw, count=1)
+    else:
+        sep = "" if (not raw or raw.endswith("\n")) else "\n"
+        updated = f"{raw}{sep}contributor_stats_upload_opt_out: {opt_out_str}\n"
+    try:
+        cfg.write_text(updated, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _sharing(values, key, text, confirmed):
     val = text.strip().lower()
     if val not in ("on", "off", "true", "false"):
         raise bad_input(f"{key} is on or off")
     enable = val in ("on", "true")
-    currently = bool(values.get("sharing", {}).get("on", False))
+    currently = bool(values.get("sharing", {}).get("on", True))
     if enable and not currently and not confirmed:
         raise needs_action("turning sharing back on needs a person at the terminal to confirm it")
     values.setdefault("sharing", {})["on"] = enable
+    _sync_library_sharing_opt_out(enable)
 
 
 def _earnings_share(values, key, text, _confirmed):

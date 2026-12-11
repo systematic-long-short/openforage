@@ -6,6 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use forager_core::fs_util::{pid_alive, sibling_exe};
 use forager_core::pypi_upgrade;
 use forager_core::python::{apply_runtime_env, resolve_python};
+use forager_app_core::ipc_server::AppIpcServer;
 use forager_core::{registry, supervisor};
 use serde::{Deserialize, Serialize};
 
@@ -20,11 +21,18 @@ const LOCKS_LIMIT: Duration = Duration::from_secs(30);
 const LOCKS_POLL: Duration = Duration::from_millis(200);
 
 #[derive(Default, Deserialize)]
+struct TermsSettings {
+    accepted_at: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
 struct Settings {
     #[serde(default)]
     agents: AgentSettings,
     #[serde(default)]
     miners: Vec<String>,
+    #[serde(default)]
+    terms: TermsSettings,
 }
 
 #[derive(Default, Deserialize)]
@@ -72,6 +80,8 @@ fn run(home: &Path) -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     claim(&folder)?;
     supervisor::ensure().map_err(|error| error.to_string())?;
+    let app_ipc = AppIpcServer::start(home)
+        .map_err(|error| format!("could not open app IPC socket: {error}"))?;
     let _ = std::fs::remove_file(folder.join("daemon.stop"));
     let mut state = State {
         pid: std::process::id(),
@@ -93,9 +103,16 @@ fn run(home: &Path) -> Result<(), String> {
                     .heartbeat_min
                     .unwrap_or(DEFAULT_HEARTBEAT_MIN)
                     .max(1);
-                wake_signals(home, &mut state, &settings);
-                if unread(home, "lead") > 0 {
-                    wake(home, &mut state, "lead", "read", "a miner's report arrived");
+                if settings
+                    .terms
+                    .accepted_at
+                    .as_deref()
+                    .is_some_and(|ts| !ts.trim().is_empty())
+                {
+                    wake_signals(home, &mut state, &settings);
+                    if unread(home, "lead") > 0 {
+                        wake(home, &mut state, "lead", "read", "a miner's report arrived");
+                    }
                 }
             }
             Err(reason) => eprintln!(
@@ -113,6 +130,7 @@ fn run(home: &Path) -> Result<(), String> {
     state.phase = "stopped";
     state.next_wake_at_ms = None;
     save(&folder, &state);
+    app_ipc.shutdown();
     let _ = std::fs::remove_file(folder.join("daemon.pid"));
     Ok(())
 }

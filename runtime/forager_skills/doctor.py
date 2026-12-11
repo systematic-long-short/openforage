@@ -11,7 +11,7 @@ from pathlib import Path
 from forager_runtime import supervisor
 from forager_skills import settings
 
-RELEASE = "1.0.0"
+RELEASE = "1.1.0"
 ERA_DATA_GB = 25
 SERVER_TIMEOUT_SECONDS = 10
 DEFAULT_SERVER = "https://api.openforage.ai"
@@ -39,7 +39,7 @@ def _data_folder(data_dir=None):
 def doctor(data_dir=None, fix=False):
     repaired = _repair_local() if fix else []
     folder = _data_folder(data_dir)
-    checks = [_binary(), _runtime(), _wallet(folder), _server(), _disk(folder), _provider(), _sandbox()]
+    checks = [_binary(), _runtime(), _settings_yaml(), _wallet(folder), _server(), _disk(folder), _provider(), _sandbox()]
     return {
         "checks": checks,
         "problems": sum(1 for check in checks if check["status"] != "ok"),
@@ -92,6 +92,15 @@ def _repair_local():
         except (OSError, ValueError):
             daemon_file.unlink(missing_ok=True)
             fixed.append("removed unreadable daemon.json")
+    try:
+        from forager_skills import first_run as fr_mod
+        health = fr_mod.first_run_check_settings()
+        if health.get("needs_migration"):
+            res = fr_mod.first_run_migrate_settings(confirmed=True, settings_path=health["path"])
+            if res.get("migrated"):
+                fixed.append(f"backed up legacy settings.yaml to {res['backup_path']} and upgraded via openforage init")
+    except Exception:
+        pass
     return fixed
 
 
@@ -151,8 +160,16 @@ def _provider():
         connected = [entry["id"] for entry in supervisor.call("providers.list")["connected"]]
     else:
         connected = _keys_here()
+    try:
+        from forager_skills import first_run as fr_mod
+        for spec in fr_mod.CLI_PLANS:
+            plan = fr_mod._cli_plan_provider(spec)
+            if plan.get("ready") and plan["id"] not in connected:
+                connected.append(plan["id"])
+    except Exception:
+        pass
     if not connected:
-        return _check("provider", "no model provider is connected", ("no_provider", "No model provider is connected", "run `forager connect <provider>` or set its key variable"))
+        return _check("provider", "no model provider is connected", ("no_provider", "No model provider is connected", "run `forager connect <provider>` (e.g. chatgpt-plan, claude-plan, gemini-plan, openrouter) or set its key variable"))
     return _check("provider", "connected: " + ", ".join(connected))
 
 
@@ -204,3 +221,20 @@ def _user_namespaces_restricted():
         return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
     except OSError:
         return False
+
+
+def _settings_yaml():
+    try:
+        from forager_skills import first_run as fr_mod
+        health = fr_mod.first_run_check_settings()
+    except Exception as err:
+        return _check("settings", str(err), ("settings_error", f"Could not inspect settings.yaml: {err}", "run `forager doctor --fix`"))
+    if not health.get("exists"):
+        return _check("settings", f"{health['path']} (not created yet)")
+    if health.get("status") == "ok":
+        return _check("settings", f"{health['path']} valid")
+    return _check(
+        "settings",
+        health.get("error") or health["path"],
+        ("legacy_settings", f"Legacy or invalid settings.yaml: {health.get('error')}", "run `forager doctor --fix` to back up (.bak) and upgrade settings.yaml"),
+    )

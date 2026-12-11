@@ -153,7 +153,230 @@ def write_report(campaign_id):
     if path.is_file():
         return read_json(path)
     state = held(campaign_id)["state"]
-    pending = {"pending": None, "ambiguous": None, "results_through": None, "reason": SUBMISSIONS_UNREAD}
+    subs = live_submissions()
+    pending = {"pending": subs["pending"], "ambiguous": subs["ambiguous"], "results_through": subs["results_through"], "submitted": subs["submitted"], "accepted": subs["accepted"], "rejected": subs["rejected"]}
     report = {"id": campaign_id, "state": state, "outcome": state, "trials": trials(campaign_id), "pending": pending, "relaunch_prevented": True}
     write_json(path, report)
     return report
+
+
+def live_engine_snapshot(data_dir=None):
+    try:
+        from forager_skills import daemon as daemon_mod
+
+        payload = daemon_mod.library_payload(data_dir)
+    except Exception as exc:
+        return {
+            "availability": "unavailable",
+            "error": f"{type(exc).__name__}: {exc}",
+            "threads_total": None,
+            "threads_running": None,
+            "completed_evaluations": None,
+            "failed_evaluations": None,
+            "signals_passed_locally": None,
+            "signals_submitted": None,
+            "observed_at": stamp(),
+        }
+    if not isinstance(payload, dict):
+        return {
+            "availability": "unavailable",
+            "error": "library payload is not a mapping",
+            "threads_total": None,
+            "threads_running": None,
+            "completed_evaluations": None,
+            "failed_evaluations": None,
+            "signals_passed_locally": None,
+            "signals_submitted": None,
+            "observed_at": stamp(),
+        }
+    if payload.get("store_error") or payload.get("status") in ("error", "refused"):
+        err = payload.get("store_error") or payload.get("reason") or payload.get("message") or "engine status refused"
+        return {
+            "availability": "unavailable",
+            "error": str(err),
+            "threads_total": None,
+            "threads_running": None,
+            "completed_evaluations": None,
+            "failed_evaluations": None,
+            "signals_passed_locally": None,
+            "signals_submitted": None,
+            "observed_at": stamp(),
+        }
+    rows_list = payload.get("threads") if isinstance(payload.get("threads"), list) else []
+    running_threads = sum(
+        1 for item in rows_list if isinstance(item, dict) and str(item.get("state", "")).lower() in ("running", "active")
+    )
+    is_running = bool(payload.get("running"))
+    threads_total = len(rows_list) if rows_list else (1 if is_running else 0)
+    threads_running = running_threads if rows_list else (1 if is_running else 0)
+    thread_completed = sum(
+        int(item.get("evaluated", 0) or item.get("completed", 0) or item.get("tried", 0) or 0)
+        for item in rows_list
+        if isinstance(item, dict)
+    )
+    store_completed = int(payload.get("total_evaluated") or payload.get("successful_evaluations") or 0)
+    thread_failed = sum(int(item.get("failed", 0) or 0) for item in rows_list if isinstance(item, dict))
+    store_failed = int(payload.get("failed_evaluations") or 0)
+    return {
+        "availability": "live",
+        "error": None,
+        "running": is_running,
+        "threads_total": threads_total,
+        "threads_running": threads_running,
+        "completed_evaluations": max(thread_completed, store_completed),
+        "failed_evaluations": max(thread_failed, store_failed),
+        "signals_passed_locally": int(payload.get("signals_passed_locally") or payload.get("passed_evaluations") or 0),
+        "signals_submitted": int(payload.get("signals_submitted") or 0),
+        "observed_at": stamp(),
+    }
+
+
+ACCEPTED_SUBMISSION_STATUSES = frozenset({
+    "accepted",
+    "useful",
+    "paid",
+    "passed",
+    "is_passed",
+    "os_passed",
+    "signal_is_passed",
+    "signal_os_passed",
+})
+REJECTED_SUBMISSION_STATUSES = frozenset({
+    "rejected",
+    "failed",
+    "not_useful",
+    "is_rejected",
+    "os_failed",
+    "os_rejected",
+    "signal_is_rejected",
+    "signal_is_failed",
+    "signal_os_failed",
+    "signal_os_rejected",
+})
+
+
+def _tally_items(items):
+    sub = {"submitted": 0, "pending": 0, "accepted": 0, "rejected": 0, "ambiguous": 0}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or item.get("verdict") or "").lower()
+        sub["submitted"] += 1
+        if status in ACCEPTED_SUBMISSION_STATUSES:
+            sub["accepted"] += 1
+        elif status in REJECTED_SUBMISSION_STATUSES:
+            sub["rejected"] += 1
+        elif status in ("ambiguous", "unknown"):
+            sub["ambiguous"] += 1
+        else:
+            sub["pending"] += 1
+    return sub
+
+
+def _reconcile_submission_counts(local_tally, server_tally, earnings_tally):
+    if server_tally is not None and server_tally["submitted"] > 0:
+        counts = dict(server_tally)
+        if local_tally is not None and local_tally["submitted"] > counts["submitted"]:
+            extra = local_tally["submitted"] - counts["submitted"]
+            counts["submitted"] += extra
+            counts["pending"] += extra
+        return counts
+    if local_tally is not None and local_tally["submitted"] > 0:
+        return dict(local_tally)
+    if earnings_tally is not None and earnings_tally["submitted"] > 0:
+        return dict(earnings_tally)
+    return {"submitted": 0, "pending": 0, "accepted": 0, "rejected": 0, "ambiguous": 0}
+
+
+def live_submissions(data_dir=None):
+    local_tally = None
+    server_tally = None
+    earnings_tally = None
+    sources = []
+    errors = []
+
+    try:
+        from forager_skills import daemon as daemon_mod
+
+        payload = daemon_mod.library_payload(data_dir)
+        if isinstance(payload, dict) and not payload.get("store_error") and payload.get("status") not in ("error", "refused"):
+            verdicts = payload.get("signal_verdicts") if isinstance(payload.get("signal_verdicts"), dict) else {}
+            local_pending = (
+                int(payload.get("submission_pending") or 0)
+                + int(payload.get("submission_queued") or 0)
+                + int(verdicts.get("pending") or 0)
+                + int(verdicts.get("signal_is_validating") or 0)
+            )
+            local_accepted = (
+                int(payload.get("submission_accepted") or 0)
+                + sum(int(verdicts.get(k) or 0) for k in ACCEPTED_SUBMISSION_STATUSES)
+            )
+            local_rejected = (
+                int(payload.get("submission_rejected") or 0)
+                + sum(int(verdicts.get(k) or 0) for k in REJECTED_SUBMISSION_STATUSES)
+            )
+            local_ambiguous = int(verdicts.get("ambiguous") or 0)
+            categorized = local_pending + local_accepted + local_rejected + local_ambiguous
+            raw_submitted = int(payload.get("signals_submitted") or 0)
+            if raw_submitted > categorized:
+                local_pending += raw_submitted - categorized
+                local_submitted = raw_submitted
+            else:
+                local_submitted = categorized
+            local_tally = {
+                "submitted": local_submitted,
+                "pending": local_pending,
+                "accepted": local_accepted,
+                "rejected": local_rejected,
+                "ambiguous": local_ambiguous,
+            }
+            sources.append("local_store")
+        else:
+            errors.append(f"local_store: {payload.get('store_error') if isinstance(payload, dict) else 'invalid payload'}")
+    except Exception as exc:
+        errors.append(f"local_store: {type(exc).__name__}: {exc}")
+
+    try:
+        from forager_skills import server as server_mod
+
+        answer = server_mod.signed_call("/signals/submissions", "GET", data_dir)
+        rows = answer.get("submissions") if isinstance(answer, dict) else answer
+        if isinstance(rows, list):
+            server_tally = _tally_items(rows)
+            sources.append("server_submissions")
+    except Exception as exc:
+        errors.append(f"server_submissions: {type(exc).__name__}: {exc}")
+
+    try:
+        from forager_skills import earnings as earnings_mod
+
+        summary = earnings_mod.earnings_records(data_dir=data_dir)
+        if isinstance(summary, dict) and summary.get("state") in ("available", "empty"):
+            earnings_tally = _tally_items(summary.get("records") or [])
+            sources.append("earnings")
+        elif isinstance(summary, dict) and summary.get("error"):
+            errors.append(f"earnings: {summary['error']}")
+    except Exception as exc:
+        errors.append(f"earnings: {type(exc).__name__}: {exc}")
+
+    counts = _reconcile_submission_counts(local_tally, server_tally, earnings_tally)
+
+    if not sources:
+        return {
+            "submitted": None,
+            "pending": None,
+            "accepted": None,
+            "rejected": None,
+            "ambiguous": None,
+            "results_through": stamp(),
+            "source": "unavailable",
+            "sources": [],
+            "error": "; ".join(errors) or "no live submission source responded",
+        }
+    return {
+        **counts,
+        "results_through": stamp(),
+        "source": "live",
+        "sources": sources,
+        "error": None,
+    }

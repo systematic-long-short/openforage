@@ -50,13 +50,21 @@ def _server_url():
     raise server_unavailable("This library does not say which server it uses; update the library.")
 
 
+def _client_headers(extra=None):
+    headers = dict(extra or {})
+    version = getattr(openforage, "__version__", None)
+    if isinstance(version, str) and version.strip():
+        headers.setdefault("X-OpenForage-Client-Version", version.strip())
+    return headers
+
+
 def signed_call(path, method="GET", data_dir=None):
     token = _sign_in(data_dir).token
     request = urllib.request.Request(
         _server_url() + path,
         data=b"{}" if method == "POST" else None,
         method=method,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        headers=_client_headers({"Authorization": f"Bearer {token}", "Content-Type": "application/json"}),
     )
     return _answer(request, path)
 
@@ -64,7 +72,7 @@ def signed_call(path, method="GET", data_dir=None):
 def public_read(path, data_dir=None, query=None):
     set_up.folder(data_dir)
     asked = "?" + urllib.parse.urlencode(query) if query else ""
-    return _answer(urllib.request.Request(_server_url() + path + asked, method="GET"), path)
+    return _answer(urllib.request.Request(_server_url() + path + asked, method="GET", headers=_client_headers()), path)
 
 
 def _sign_in(data_dir):

@@ -145,7 +145,13 @@ pub fn pid_alive(pid: u32) -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        Path::new("/proc").join(pid.to_string()).exists()
+        let status_path = Path::new("/proc").join(pid.to_string()).join("status");
+        let Ok(text) = std::fs::read_to_string(status_path) else {
+            return false;
+        };
+        !text
+            .lines()
+            .any(|line| line.starts_with("State:") && line.contains('Z'))
     }
     #[cfg(all(unix, not(target_os = "linux")))]
     {
@@ -181,6 +187,12 @@ pub fn terminate_process_tree(pid: u32) -> io::Result<()> {
     {
         let _ = Command::new("kill")
             .args(["-TERM", "--", &format!("-{pid}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = Command::new("kill")
+            .args(["-TERM", "--", &pid.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

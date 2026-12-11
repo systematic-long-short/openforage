@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Args;
 use forager_core::fs_util::{exe_name, set_executable};
+use forager_app_core::release_verify;
 use forager_core::pypi_upgrade;
 use forager_core::python::resolve_python;
 use forager_core::{daemon, supervisor};
@@ -20,6 +21,22 @@ const RELEASE_URL_DEFAULT: &str =
 const RELEASE_URL_VAR: &str = "FORAGER_RELEASE_URL";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const BIN_STEMS: [&str; 3] = ["forager", "forager-daemon", "forager-supervisor"];
+
+struct StageDirGuard {
+    path: PathBuf,
+}
+
+impl StageDirGuard {
+    const fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+}
+
+impl Drop for StageDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
 
 const SAFE_EXTRACT_SCRIPT: &str = r#"
 import os, pathlib, sys, tarfile, zipfile
@@ -39,6 +56,8 @@ if archive.name.endswith(".zip"):
     with zipfile.ZipFile(archive, "r") as zf:
         for info in zf.infolist():
             check_member(info.filename)
+            if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                raise SystemExit(f"refusing symlink in zip archive: {info.filename}")
         zf.extractall(dest_resolved)
 else:
     with tarfile.open(archive, "r:gz") as tf:
@@ -220,6 +239,7 @@ fn update(force: bool) -> Result<Value, Failure> {
         .join("releases")
         .join(format!("update-stage-{}", unix_now()));
     fs::create_dir_all(&stage_root).map_err(|e| Failure::new("needs_action", &e.to_string()))?;
+    let _stage_guard = StageDirGuard::new(stage_root.clone());
     let archive_path = stage_root.join(&asset.name);
     fs::write(&archive_path, &archive_bytes)
         .map_err(|e| Failure::new("needs_action", &e.to_string()))?;
@@ -269,17 +289,20 @@ fn update(force: bool) -> Result<Value, Failure> {
     }
     let _ = fs::remove_dir_all(&stage_root);
 
+    let edits_replayed = replay_self_edits(&release_runtime);
     let lib = pypi_upgrade::ensure_current(None, false, true).unwrap_or_else(|_| library_snapshot());
     restart_services(daemon_was_running, sup_was_running);
 
     Ok(json!({
         "status": "updated",
+        "signature_verified": true,
         "forager": {
             "from": CURRENT_VERSION,
             "to": target_ver,
             "archive_sha256": observed,
             "current": release_dir.display().to_string(),
         },
+        "edits_replayed": edits_replayed,
         "library": lib,
     }))
 }
@@ -288,6 +311,43 @@ fn fetch_verified_archive<'a>(
     release: &'a ReleasePayload,
     target_ver: &str,
 ) -> Result<(&'a ReleaseAsset, String, Vec<u8>), Failure> {
+    let manifest_asset = release
+        .assets
+        .iter()
+        .find(|item| item.name == "RELEASE-MANIFEST.json")
+        .ok_or_else(|| {
+            Failure::new(
+                "needs_action",
+                &format!(
+                    "release {target_ver} is missing RELEASE-MANIFEST.json; refusing unsigned update"
+                ),
+            )
+        })?;
+    let sig_asset = release
+        .assets
+        .iter()
+        .find(|item| item.name == "RELEASE-MANIFEST.json.sig")
+        .ok_or_else(|| {
+            Failure::new(
+                "needs_action",
+                &format!(
+                    "release {target_ver} is missing RELEASE-MANIFEST.json.sig; refusing unsigned update"
+                ),
+            )
+        })?;
+    let verifying_key = release_verify::resolve_verifying_key()?;
+    let manifest_bytes = download_bytes(&manifest_asset.browser_download_url)?;
+    let sig_text = download_text(&sig_asset.browser_download_url)?;
+    let manifest =
+        release_verify::verify_signed_manifest(&manifest_bytes, &sig_text, &verifying_key)?;
+    let target_key = release_verify::current_target_key();
+    let signed_entry = manifest.artifacts.get(&target_key).ok_or_else(|| {
+        Failure::new(
+            "needs_action",
+            &format!("signed manifest for {target_ver} has no artifact for {target_key}"),
+        )
+    })?;
+
     let asset_name = platform_archive_name();
     let asset = release
         .assets
@@ -318,6 +378,7 @@ fn fetch_verified_archive<'a>(
         )
     })?;
     let archive_bytes = download_bytes(&asset.browser_download_url)?;
+    release_verify::verify_artifact_bytes(&archive_bytes, signed_entry)?;
     let observed = hex_sha256(&archive_bytes);
     if observed != expected {
         return Err(Failure::new(
@@ -329,6 +390,24 @@ fn fetch_verified_archive<'a>(
         ));
     }
     Ok((asset, observed, archive_bytes))
+}
+
+fn replay_self_edits(target_root: &Path) -> Value {
+    let py = resolve_python();
+    let mut cmd = Command::new(py);
+    forager_core::python::apply_runtime_env(&mut cmd);
+    let out = cmd
+        .args([
+            "-c",
+            "import json, sys; from forager_skills.self_edit import replay_edits; print(json.dumps(replay_edits(sys.argv[1])))",
+            &target_root.display().to_string(),
+        ])
+        .output();
+    match out {
+        Ok(res) if res.status.success() => serde_json::from_slice(&res.stdout)
+            .unwrap_or_else(|_| json!({"replayed": [], "failed": []})),
+        _ => json!({"replayed": [], "failed": []}),
+    }
 }
 
 fn target_bin_dir() -> Result<PathBuf, Failure> {
