@@ -289,9 +289,7 @@ fn provider_should_keep(id: &str, env: &[String], home: &Path, extra_providers: 
     env.iter()
         .filter(|name| name.ends_with("_KEY") || name.ends_with("_TOKEN"))
         .any(|name| {
-            std::env::var(name.as_str())
-                .ok()
-                .is_some_and(|value| !value.trim().is_empty())
+            std::env::var(name.as_str()).is_ok_and(|value| !value.trim().is_empty())
         })
 }
 
